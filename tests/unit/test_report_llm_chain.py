@@ -184,3 +184,40 @@ class TestHttpErrors:
         http(404)
         with pytest.raises(AgentLookupError, match="not available to this API key"):
             asyncio.run(self._adapter().complete("s", "u"))
+
+
+class TestMaxTokens:
+    @pytest.fixture()
+    def sent(self, monkeypatch):
+        payloads = []
+
+        def handler(request):
+            payloads.append(json.loads(request.content))
+            return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+        transport = httpx.MockTransport(handler)
+        real = httpx.AsyncClient
+        monkeypatch.setattr(ra.httpx, "AsyncClient",
+                            lambda **kw: real(transport=transport, **kw))
+        return payloads
+
+    def _adapter(self, **kw):
+        return OpenAICompatibleReportAdapter(
+            provider_name="nvidia_nim", base_url="https://example.invalid/v1",
+            api_key_env="NVIDIA_API_KEY", default_model="vendor/m",
+            model_env="NVIDIA_NIM_MODEL", timeout=5.0, **kw)
+
+    def test_not_sent_by_default(self, sent):
+        assert asyncio.run(self._adapter().complete("s", "u")) == "ok"
+        assert "max_tokens" not in sent[0]
+
+    def test_sent_when_set(self, sent):
+        asyncio.run(self._adapter(max_tokens=400).complete("s", "u"))
+        assert sent[0]["max_tokens"] == 400
+
+    def test_chain_passes_it_to_every_model(self):
+        assert [a.max_tokens for a in build_report_llm_chain(5.0, max_tokens=300)] == [300, 300]
+        assert [a.max_tokens for a in build_report_llm_chain(5.0)] == [None, None]
+
+    def test_report_agent_chain_leaves_it_unset(self):
+        assert all(a.max_tokens is None for a in ReportAgent()._llm_adapters)

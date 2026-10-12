@@ -172,6 +172,7 @@ class OpenAICompatibleReportAdapter:
         default_model: str,
         model_env: str,
         timeout: float,
+        max_tokens: int | None = None,
     ) -> None:
         self.provider_name = provider_name
         self.base_url = base_url.rstrip("/")
@@ -179,6 +180,7 @@ class OpenAICompatibleReportAdapter:
         self.model_env = model_env
         self.model = os.environ.get(model_env, default_model) if model_env else default_model
         self.timeout = timeout
+        self.max_tokens = max_tokens
 
     async def complete(self, system_prompt: str, user_prompt: str) -> str:
         """Call an OpenAI-compatible chat-completions endpoint."""
@@ -194,6 +196,8 @@ class OpenAICompatibleReportAdapter:
             ],
             "temperature": 0.0,
         }
+        if self.max_tokens:
+            payload["max_tokens"] = self.max_tokens
         headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
@@ -294,7 +298,9 @@ def report_llm_chain_models() -> list[tuple[str, str]]:
     return [(a.provider_name, a.model) for a in build_report_llm_chain(REPORT_ATTEMPT_TIMEOUT)]
 
 
-def build_report_llm_chain(timeout: float) -> list[ReportLLMAdapter]:
+def build_report_llm_chain(
+    timeout: float, max_tokens: int | None = None
+) -> list[ReportLLMAdapter]:
     """Adapters to try in order: primary model, its fallback model (same
     provider, same key), then optionally another provider.
 
@@ -302,6 +308,9 @@ def build_report_llm_chain(timeout: float) -> list[ReportLLMAdapter]:
       model of the same provider; set empty to disable.
     - ``REPORT_LLM_FALLBACK_PROVIDER``: another provider tried last. Never
       automatic: it sends alert data to a second company.
+
+    ``max_tokens`` caps the answer length (the Assistant uses it for short
+    chat answers); reports leave it unset.
     """
     primary = resolve_report_llm_settings()
     chain: list[ReportLLMAdapter] = []
@@ -314,6 +323,7 @@ def build_report_llm_chain(timeout: float) -> list[ReportLLMAdapter]:
             default_model=default,
             model_env=model_env,
             timeout=timeout,
+            max_tokens=max_tokens,
         )
         if adapter.model and all(
             (a.provider_name, a.model) != (adapter.provider_name, adapter.model) for a in chain
