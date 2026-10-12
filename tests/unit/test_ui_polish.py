@@ -181,3 +181,25 @@ class TestAssistantFormatting:
         assert title.charFormat().fontWeight() >= 700
         assert plain.charFormat().fontWeight() < 700
         destroy(panel)
+
+    @pytest.mark.parametrize("role", ["user", "assistant", "system"])
+    def test_html_in_text_is_shown_literally(self, qapp, role):
+        from soc_copilot.phase4.ui.assistant_panel import AssistantPanel
+        panel = AssistantPanel()
+        panel.chat_display.clear()
+        text = '<b>hi</b> <img src="x"> a&amp;b'
+        panel._add_message(role, text)
+        assert text in panel.chat_display.toPlainText()
+        assert panel.chat_display.document().find("hi").charFormat().fontWeight() < 700
+        destroy(panel)
+
+    def test_bold_markup_still_works_next_to_escaped_text(self, qapp):
+        from soc_copilot.phase4.ui.assistant_panel import AssistantPanel
+        panel = AssistantPanel()
+        panel.chat_display.clear()
+        panel._add_message("assistant", "**Score <0.5>** & more")
+        doc = panel.chat_display.document()
+        assert "Score <0.5> & more" in panel.chat_display.toPlainText()
+        assert doc.find("Score").charFormat().fontWeight() >= 700
+        assert doc.find("more").charFormat().fontWeight() < 700
+        destroy(panel)

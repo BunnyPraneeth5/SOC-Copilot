@@ -1,5 +1,6 @@
 """Interactive Chat Assistant Panel with user input support"""
 
+import html
 import re
 
 from PyQt6.QtWidgets import (
@@ -262,24 +263,29 @@ class AssistantPanel(QWidget):
 {'Requires immediate attention.' if risk_level == 'HIGH' else 'Monitor and review as needed.' if risk_level == 'LOW' else 'Investigate when possible.'}"""
 
     def _add_message(self, role: str, text: str):
-        """Add styled message to chat"""
+        """Add styled message to chat.
+
+        The text is escaped first, so HTML typed by the user or found in
+        alert data is shown literally; only ``**bold**`` markup is rendered.
+        """
+        text = html.escape(text, quote=False)
         text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text, flags=re.S)
         text = text.replace("\n", "<br>")
 
         p = _palette()
         if role == "user":
-            html = (
+            block = (
                 f'<div style="margin: 8px 0;"><span style="color: {p.text_muted}; '
                 f'font-size: 11px; font-weight: 600;">YOU</span><br>'
                 f'<span style="color: {p.text};">{text}</span></div>'
             )
         elif role == "assistant":
-            html = (
+            block = (
                 f'<div style="margin: 8px 0;"><span style="color: {p.accent}; '
                 f'font-size: 11px; font-weight: 600;">ASSISTANT</span><br>'
                 f'<span style="color: {p.text};">{text}</span></div>'
             )
         else:
-            html = f'<div style="color: {p.text_muted}; margin: 4px 0;">{text}</div>'
+            block = f'<div style="color: {p.text_muted}; margin: 4px 0;">{text}</div>'
 
-        self.chat_display.append(html)
+        self.chat_display.append(block)
