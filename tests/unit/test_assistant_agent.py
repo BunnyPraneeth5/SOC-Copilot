@@ -1,23 +1,44 @@
-"""Assistant ↔ LLM (Milestone 7): prompt and bounded alert/log context."""
+"""Assistant ↔ LLM (Milestone 7): prompt, bounded alert/log context, answers.
+
+No network: the AI models are fake adapters.
+"""
 
 import ast
+import asyncio
 import json
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from soc_copilot.mcp import assistant_agent as aa
+from soc_copilot.mcp import report_agent as ra
 from soc_copilot.mcp.assistant_agent import (
+    ASSISTANT_MAX_TOKENS,
     ASSISTANT_SYSTEM_PROMPT,
+    MAX_ANSWER_CHARS,
     MAX_CONTEXT_CHARS,
     MAX_LOG_CHARS,
     MAX_QUESTION_CHARS,
     MAX_RECENT_ALERTS,
     MAX_RELATED_LOGS,
     OFF_TOPIC_TOKEN,
+    REASON_BAD_PROVIDER,
+    REASON_ENRICHMENT_OFF,
+    REASON_NO_KEY,
+    REASON_TIMEOUT,
+    SOURCE_LLM,
+    SOURCE_OFF_TOPIC,
+    SOURCE_TEMPLATE,
+    AssistantAgent,
     build_assistant_context,
     build_assistant_prompt,
+    clean_answer,
     clean_text,
+    is_off_topic,
 )
+from soc_copilot.mcp.exceptions import AgentLookupError
 from soc_copilot.phase4.controller.schemas import AlertSummary, AnalysisResult, LogSummary
 
 T0 = datetime(2026, 10, 12, 21, 0, 0)
@@ -202,3 +223,137 @@ def test_module_has_no_qt_or_controller_imports():
     names = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
     names |= {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     assert not any(n.startswith(("PyQt", "soc_copilot.phase4")) for n in names)
+
+
+# ---------------------------------------------------------------------------
+# Answering (fake adapters, no network)
+# ---------------------------------------------------------------------------
+
+class FakeAdapter:
+    provider_name = "nvidia_nim"
+
+    def __init__(self, model, reply="ok", exc=None, delay=0.0, api_key_env=""):
+        self.model = model
+        self.reply = reply
+        self.exc = exc
+        self.delay = delay
+        self.api_key_env = api_key_env
+        self.calls = []
+
+    async def complete(self, system_prompt, user_prompt):
+        self.calls.append((system_prompt, user_prompt))
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        if self.exc:
+            raise self.exc
+        return self.reply
+
+
+def _ask(agent, question="Why was this raised?", context=None):
+    return asyncio.run(agent.answer(question, context or {"selected_alert": None}))
+
+
+def _http(detail):
+    return AgentLookupError("ReportAgent", "nvidia_nim", detail)
+
+
+class TestAnswer:
+    @pytest.fixture(autouse=True)
+    def env(self, monkeypatch):
+        monkeypatch.setenv("SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT", "true")
+        monkeypatch.setenv("NVIDIA_API_KEY", "test-key")
+        for var in ("REPORT_LLM_PROVIDER", "NVIDIA_NIM_MODEL", "NVIDIA_NIM_FALLBACK_MODEL",
+                    "REPORT_LLM_FALLBACK_PROVIDER"):
+            monkeypatch.delenv(var, raising=False)
+
+    def test_llm_answer(self):
+        a = FakeAdapter("m1", reply="  12 failed root logins.  ")
+        ans = _ask(AssistantAgent([a]), "has this IP hit other hosts?")
+        assert (ans.source, ans.text, ans.model, ans.provider) == (
+            SOURCE_LLM, "12 failed root logins.", "m1", "nvidia_nim")
+        system, user = a.calls[0]
+        assert system == ASSISTANT_SYSTEM_PROMPT
+        assert user.startswith("Analyst question:\nhas this IP hit other hosts?")
+
+    def test_enrichment_off_uses_template_without_calling(self, monkeypatch):
+        monkeypatch.setenv("SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT", "false")
+        a = FakeAdapter("m1")
+        ans = _ask(AssistantAgent([a]))
+        assert (ans.source, ans.reason) == (SOURCE_TEMPLATE, REASON_ENRICHMENT_OFF)
+        assert a.calls == []
+
+    def test_no_key_uses_template_without_calling(self, monkeypatch):
+        monkeypatch.delenv("NVIDIA_API_KEY")
+        a = FakeAdapter("m1", api_key_env="NVIDIA_API_KEY")
+        ans = _ask(AssistantAgent([a]))
+        assert (ans.source, ans.reason) == (SOURCE_TEMPLATE, REASON_NO_KEY)
+        assert a.calls == []
+
+    def test_models_without_a_key_are_skipped(self, monkeypatch):
+        monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+        other = FakeAdapter("router", api_key_env="OPENROUTER_API_KEY")
+        nim = FakeAdapter("m1", reply="fine", api_key_env="NVIDIA_API_KEY")
+        assert _ask(AssistantAgent([other, nim])).model == "m1"
+        assert other.calls == []
+
+    def test_bad_provider_setting(self, monkeypatch):
+        monkeypatch.setenv("REPORT_LLM_PROVIDER", "nope")
+        ans = _ask(AssistantAgent())
+        assert (ans.source, ans.reason) == (SOURCE_TEMPLATE, REASON_BAD_PROVIDER)
+
+    def test_default_chain_is_the_report_chain_with_short_answers(self):
+        chain = AssistantAgent()._chain()
+        assert [a.model for a in chain] == [ra.DEFAULT_NVIDIA_MODEL, ra.DEFAULT_NVIDIA_FALLBACK_MODEL]
+        assert all(a.max_tokens == ASSISTANT_MAX_TOKENS and a.timeout == 25.0 for a in chain)
+
+    def test_timeout_moves_to_the_fallback_model(self):
+        slow = FakeAdapter("m1", delay=2.0)
+        fast = FakeAdapter("m2", reply="from fallback")
+        ans = _ask(AssistantAgent([slow, fast], attempt_timeout=0.2))
+        assert (ans.source, ans.text, ans.model) == (SOURCE_LLM, "from fallback", "m2")
+
+    def test_error_moves_to_the_fallback_model(self):
+        broken = FakeAdapter("m1", exc=_http("HTTP 410: model 'm1' has been retired"))
+        ans = _ask(AssistantAgent([broken, FakeAdapter("m2", reply="ok2")]))
+        assert (ans.text, ans.model) == ("ok2", "m2")
+
+    def test_empty_answer_moves_to_the_fallback_model(self):
+        empty = FakeAdapter("m1", reply="<think>hmm</think>   ")
+        assert _ask(AssistantAgent([empty, FakeAdapter("m2", reply="ok2")])).model == "m2"
+
+    def test_all_errors_give_template_with_reason(self):
+        chain = [FakeAdapter("m1", exc=_http("HTTP 500")), FakeAdapter("m2", exc=_http("HTTP 429 rate limit"))]
+        ans = _ask(AssistantAgent(chain))
+        assert (ans.source, ans.reason) == (SOURCE_TEMPLATE, "AI unavailable: HTTP 429 rate limit")
+        assert ans.text == "" and ans.model == ""
+
+    def test_all_timeouts_give_template_with_reason(self):
+        chain = [FakeAdapter("m1", delay=2.0), FakeAdapter("m2", delay=2.0)]
+        ans = _ask(AssistantAgent(chain, attempt_timeout=0.1))
+        assert (ans.source, ans.reason) == (SOURCE_TEMPLATE, REASON_TIMEOUT)
+
+    def test_total_time_budget_is_respected(self):
+        first, second = FakeAdapter("m1", delay=5.0), FakeAdapter("m2", delay=5.0)
+        start = time.monotonic()
+        ans = _ask(AssistantAgent([first, second], attempt_timeout=0.5, total_timeout=1.2))
+        assert time.monotonic() - start < 4.0  # both models would take 10 s
+        assert second.calls == []  # no time left for it
+        assert ans.reason == REASON_TIMEOUT
+
+    @pytest.mark.parametrize("reply", ["OFF_TOPIC", " `OFF_TOPIC`. ", "off_topic", "**OFF_TOPIC**"])
+    def test_off_topic(self, reply):
+        ans = _ask(AssistantAgent([FakeAdapter("m1", reply=reply)]), "write me a poem")
+        assert (ans.source, ans.text, ans.model) == (SOURCE_OFF_TOPIC, "", "m1")
+
+    def test_answer_mentioning_the_token_is_not_a_refusal(self):
+        assert not is_off_topic("OFF_TOPIC questions are refused, but this one is fine.")
+
+    def test_reasoning_blocks_removed_and_answer_capped(self):
+        assert clean_answer("<think>secret plan</think>\nAnswer.") == "Answer."
+        assert clean_answer("leaked thoughts</think>Answer.") == "Answer."
+        assert len(clean_answer("z" * 10_000)) == MAX_ANSWER_CHARS
+
+    def test_agent_has_no_route_to_the_store(self):
+        agent = AssistantAgent([FakeAdapter("m1", reply="Done, I marked it resolved.")])
+        assert set(vars(agent)) == {"_adapters", "attempt_timeout", "total_timeout"}
+        assert _ask(agent, "mark this resolved").text == "Done, I marked it resolved."
