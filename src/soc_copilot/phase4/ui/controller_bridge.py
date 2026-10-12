@@ -12,6 +12,12 @@ from PyQt6.QtCore import QObject, QRunnable, QThreadPool, QTimer, pyqtSignal
 from ..controller import AppController, AnalysisResult
 from ..controller.schemas import SOURCE_UPLOAD, StageEvent
 from soc_copilot.mcp import AgentLookupError, MCPOrchestrator, ThreatReport
+from soc_copilot.mcp.assistant_agent import (
+    SOURCE_TEMPLATE,
+    AssistantAgent,
+    AssistantAnswer,
+    build_assistant_context,
+)
 from soc_copilot.security.input_validator import validate_log_file
 
 
@@ -104,6 +110,45 @@ class ProviderCheckWorker(QRunnable):
         self.signals.providersChecked.emit(result)
 
 
+class AssistantSignals(QObject):
+    """Per-question signal carrier (Milestone 7)."""
+
+    answered = pyqtSignal(str, object)  # request_id, AssistantAnswer
+
+
+class AssistantWorker(QRunnable):
+    """Answer one Assistant question in a worker thread.
+
+    It gets a prepared plain-data context, never the controller, so it can
+    read alert data but not change triage, feedback or logs.
+    """
+
+    def __init__(
+        self,
+        request_id: str,
+        question: str,
+        context: dict,
+        signals: AssistantSignals,
+        agent_factory: Callable[[], AssistantAgent] = AssistantAgent,
+    ) -> None:
+        super().__init__()
+        self.request_id = request_id
+        self.question = question
+        self.context = context
+        self.signals = signals
+        self._agent_factory = agent_factory
+
+    def run(self) -> None:
+        try:
+            agent = self._agent_factory()
+            answer = asyncio.run(agent.answer(self.question, self.context))
+        except Exception as exc:
+            answer = AssistantAnswer(
+                SOURCE_TEMPLATE, reason=f"AI unavailable: {type(exc).__name__}"
+            )
+        self.signals.answered.emit(self.request_id, answer)
+
+
 class ControllerBridge(QObject):
     """Adapter for UI to access AppController with file upload support and status reporting"""
 
@@ -113,16 +158,21 @@ class ControllerBridge(QObject):
     resultsUpdated = pyqtSignal()  # results store changed (debounced)
     _resultArrived = pyqtSignal()  # internal: raw listener callback relay
     pipelineStageUpdated = pyqtSignal(object)  # StageEvent (Milestone 6a)
+    assistantAnswered = pyqtSignal(str, object)  # request_id, AssistantAnswer (M7)
 
     def __init__(
         self,
         controller: AppController,
         orchestrator_factory: Optional[Callable[[], MCPOrchestrator]] = None,
+        assistant_agent_factory: Optional[Callable[[], AssistantAgent]] = None,
     ):
         super().__init__()
         self._controller = controller
         # None -> MCPOrchestrator, looked up per investigation
         self._orchestrator_factory = orchestrator_factory
+        # None -> AssistantAgent, looked up per question
+        self._assistant_agent_factory = assistant_agent_factory
+        self._active_questions: dict[str, tuple] = {}
         self._permission_status = None
         self._sources_added = 0
         self._process_lock = threading.Lock()  # Serialize pipeline access
@@ -217,6 +267,35 @@ class ControllerBridge(QObject):
         self._active_investigations.pop(normalized, None)
         self.reportReady.emit(target, report, error)
     
+    def ask_assistant(self, question: str, alert=None, history=()) -> str:
+        """Answer an Assistant question off the UI thread (Milestone 7).
+
+        The bounded alert/log snapshot is built here, on the UI thread, from
+        the read-only getters; the worker only gets that copy. Returns the
+        request id that ``assistantAnswered`` carries with the answer.
+        """
+        context = build_assistant_context(
+            alert, self.get_all_results(), self.get_triage_map(), history
+        )
+        request_id = f"ask-{uuid.uuid4().hex[:12]}"
+        signals = AssistantSignals()
+        worker = AssistantWorker(
+            request_id, question, context, signals,
+            self._assistant_agent_factory or AssistantAgent,
+        )
+        signals.answered.connect(self._on_assistant_answered)
+        self._active_questions[request_id] = (signals, worker)
+        try:
+            QThreadPool.globalInstance().start(worker)
+        except Exception:
+            self._active_questions.pop(request_id, None)
+            raise
+        return request_id
+
+    def _on_assistant_answered(self, request_id: str, answer: AssistantAnswer) -> None:
+        self._active_questions.pop(request_id, None)
+        self.assistantAnswered.emit(request_id, answer)
+
     def _check_permissions(self):
         """Check system permissions on init"""
         import ctypes
