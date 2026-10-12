@@ -16,8 +16,11 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
 
+from soc_copilot.security.network import online_enrichment_enabled
+
 from ..config import ConfigManager
 from ..kill_switch import KillSwitch
+from .assistant_prefs import online_ai_preference, set_online_ai_preference
 from .theme import ThemeManager, set_role, PAGE_MARGIN, PAGE_SPACING
 from .motion import crossfade_window
 from .components import PageHeader, SettingsCard, Switch, setting_row, text_button
@@ -218,6 +221,29 @@ class ConfigPanel(QWidget):
         notifications.add(self.notify_tray_note)
         notifications.setEnabled(False)
         layout.addWidget(notifications)
+
+        # ----- Assistant (Milestone 7) ----------------------------------
+        assistant = SettingsCard(
+            "Assistant", "How the Assistant answers typed questions.", "message-square"
+        )
+        self.assistant_ai_check = Switch()
+        self.assistant_ai_check.setAccessibleName("Use online AI for typed questions")
+        self.assistant_ai_check.setChecked(online_ai_preference())
+        self.assistant_ai_check.toggled.connect(set_online_ai_preference)
+        assistant.add(setting_row(
+            "Use online AI for typed questions",
+            "Sends your question, the selected alert and up to 5 related log "
+            "lines to the report AI provider. Quick buttons always stay on "
+            "this machine.",
+            self.assistant_ai_check,
+        ))
+        self.assistant_ai_note = QLabel("")
+        set_role(self.assistant_ai_note, "pageSubtitle")
+        self.assistant_ai_note.setWordWrap(True)
+        assistant.add(self.assistant_ai_note)
+        self._assistant_card = assistant
+        self._refresh_assistant_ai()
+        layout.addWidget(assistant)
 
         # ----- Data collection --------------------------------------------
         collection = SettingsCard(
@@ -431,6 +457,17 @@ class ConfigPanel(QWidget):
             self.logs_indicator.update_status("Enabled", _palette().success)
         else:
             self.logs_indicator.update_status("Disabled", _palette().text_muted)
+
+    def _refresh_assistant_ai(self) -> None:
+        """Greyed out while online enrichment (the master switch) is off."""
+        enrichment = online_enrichment_enabled()
+        self.assistant_ai_check.setEnabled(enrichment)
+        self.assistant_ai_note.setText(
+            "Off by default. Answers are labelled AI or Template."
+            if enrichment else
+            "Requires online enrichment (SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT "
+            "in .env). Until then the Assistant uses template answers."
+        )
 
     def _refresh_status(self):
         """Refresh all status indicators"""
