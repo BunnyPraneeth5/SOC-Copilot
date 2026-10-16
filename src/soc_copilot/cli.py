@@ -1059,12 +1059,8 @@ def cmd_killswitch(args) -> int:
 
 def cmd_providers(args) -> int:
     """Run providers command — threat-intel provider status table."""
-    from dotenv import load_dotenv
-    load_dotenv(Path.cwd() / ".env")
-    from soc_copilot.security.api_keys import load_saved_keys
-    from soc_copilot.core.provider_settings import load_saved_settings
-    load_saved_keys()
-    load_saved_settings()
+    from soc_copilot.core.environment import load_environment
+    load_environment(Path.cwd() / ".env")  # + user-folder .env, saved keys/settings
 
     from soc_copilot.mcp.provider_registry import (
         check_connectivity,

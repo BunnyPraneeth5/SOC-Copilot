@@ -134,14 +134,6 @@ def test_mask_shows_only_the_last_four():
     assert mask("") == "" and mask(None) == ""
 
 
-def test_entry_points_load_saved_keys_after_dotenv():
-    root = Path(__file__).resolve().parents[2]
-    for rel in ("launch_ui.py", "src/soc_copilot/main.py", "src/soc_copilot/cli.py"):
-        source = (root / rel).read_text(encoding="utf-8")
-        dotenv = source.index("load_dotenv(")
-        assert source.index("load_saved_keys()", dotenv) > dotenv, rel
-
-
 def test_module_never_logs_or_imports_qt():
     tree = ast.parse(Path(api_keys.__file__).read_text(encoding="utf-8"))
     names = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}

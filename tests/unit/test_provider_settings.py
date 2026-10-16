@@ -6,7 +6,6 @@ every test, so the developer's real settings file is never read or written.
 
 import json
 import os
-from pathlib import Path
 
 import pytest
 
@@ -131,11 +130,3 @@ def test_startup_never_fails(monkeypatch):
 
     monkeypatch.setattr(provider_settings, "apply_settings", boom)
     assert load_saved_settings() == []
-
-
-def test_entry_points_load_settings_after_keys():
-    root = Path(__file__).resolve().parents[2]
-    for rel in ("launch_ui.py", "src/soc_copilot/main.py", "src/soc_copilot/cli.py"):
-        source = (root / rel).read_text(encoding="utf-8")
-        keys = source.index("load_saved_keys()")
-        assert source.index("load_saved_settings()", keys) > keys, rel

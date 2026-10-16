@@ -29,12 +29,8 @@ def install_excepthook(logger) -> None:
 
 def main() -> int:
     """Main entry point for SOC Copilot."""
-    from dotenv import load_dotenv
-    load_dotenv(Path.cwd() / ".env")
-    from soc_copilot.security.api_keys import load_saved_keys
-    from soc_copilot.core.provider_settings import load_saved_settings
-    load_saved_keys()  # keys and provider settings saved in the app override .env
-    load_saved_settings()
+    from soc_copilot.core.environment import load_environment
+    load_environment(Path.cwd() / ".env")  # + user-folder .env, saved keys/settings
 
     setup_logging()
     logger = get_logger(__name__)

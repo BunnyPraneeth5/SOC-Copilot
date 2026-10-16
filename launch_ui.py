@@ -5,7 +5,6 @@ import os
 import ctypes
 import subprocess
 from pathlib import Path
-from dotenv import load_dotenv
 
 # Add project root to path
 project_root = Path(__file__).parent
@@ -482,11 +481,9 @@ def start_system_log_ingestion(controller, kill_switch, project_root: Path,
 if __name__ == "__main__":
     # Load environment variables from .env (startup only, not on import);
     # keys and provider settings saved in the app override .env
-    load_dotenv(project_root / ".env")
-    from soc_copilot.security.api_keys import load_saved_keys
-    from soc_copilot.core.provider_settings import load_saved_settings
-    load_saved_keys()
-    load_saved_settings()
+    # (.env here, then the user folder's .env; see core.environment)
+    from soc_copilot.core.environment import load_environment
+    load_environment(project_root / ".env")
 
     # Auto-request admin if not elevated — needed for Windows Event Log access
     if sys.platform == "win32" and not is_admin():
