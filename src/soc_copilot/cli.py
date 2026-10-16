@@ -1061,6 +1061,8 @@ def cmd_providers(args) -> int:
     """Run providers command — threat-intel provider status table."""
     from dotenv import load_dotenv
     load_dotenv(Path.cwd() / ".env")
+    from soc_copilot.security.api_keys import load_saved_keys
+    load_saved_keys()
 
     from soc_copilot.mcp.provider_registry import (
         check_connectivity,

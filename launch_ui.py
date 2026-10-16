@@ -463,8 +463,11 @@ def start_system_log_ingestion(controller, kill_switch, project_root: Path):
 
 
 if __name__ == "__main__":
-    # Load environment variables from .env (startup only, not on import)
+    # Load environment variables from .env (startup only, not on import);
+    # keys saved in the app (Credential Manager) override .env
     load_dotenv(project_root / ".env")
+    from soc_copilot.security.api_keys import load_saved_keys
+    load_saved_keys()
 
     # Auto-request admin if not elevated — needed for Windows Event Log access
     if sys.platform == "win32" and not is_admin():

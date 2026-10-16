@@ -15,6 +15,42 @@ def _isolate_soc_copilot_env(monkeypatch):
             monkeypatch.delenv(name, raising=False)
 
 
+class MemoryKeyring:
+    """In-memory credential store; tests never touch Windows Credential Manager."""
+
+    priority = 1
+
+    def __init__(self):
+        self.store = {}
+
+    def get_password(self, service, name):
+        return self.store.get((service, name))
+
+    def set_password(self, service, name, value):
+        self.store[(service, name)] = value
+
+    def delete_password(self, service, name):
+        from keyring.errors import PasswordDeleteError
+        if (service, name) not in self.store:
+            raise PasswordDeleteError(name)
+        del self.store[(service, name)]
+
+
+@pytest.fixture(autouse=True)
+def memory_keyring(monkeypatch):
+    """Every test gets an empty in-memory key store (saved API keys of the
+    developer running the suite must not leak in or be overwritten)."""
+    import keyring
+    store = MemoryKeyring()
+    monkeypatch.setattr(keyring, "get_keyring", lambda: store)
+    monkeypatch.setattr(keyring, "get_password", store.get_password)
+    monkeypatch.setattr(keyring, "set_password", store.set_password)
+    monkeypatch.setattr(keyring, "delete_password", store.delete_password)
+    from soc_copilot.security import api_keys
+    monkeypatch.setattr(api_keys, "_env_originals", {})
+    return store
+
+
 @pytest.fixture(scope="session")
 def qapp():
     """Create QApplication for tests"""

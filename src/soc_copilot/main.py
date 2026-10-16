@@ -31,6 +31,8 @@ def main() -> int:
     """Main entry point for SOC Copilot."""
     from dotenv import load_dotenv
     load_dotenv(Path.cwd() / ".env")
+    from soc_copilot.security.api_keys import load_saved_keys
+    load_saved_keys()  # keys saved in the app override .env
 
     setup_logging()
     logger = get_logger(__name__)
