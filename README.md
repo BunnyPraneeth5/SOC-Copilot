@@ -35,14 +35,15 @@ SOC Copilot is an offline-first, desktop-based security analysis platform that c
 | **Hybrid ML Detection** | Isolation Forest (unsupervised anomaly detection) + Random Forest (supervised attack classification) ensemble |
 | **Text Log ML Classifier** | Separate Random Forest model (99.65% accuracy) trained on text log features — detects brute force, malware, exfiltration, and suspicious activity |
 | **Multi-Format Log Ingestion** | Supports CSV, JSON/JSONL, Syslog (RFC 3164/5424), Windows EVTX, and custom text log formats |
-| **Real-Time Dashboard** | PyQt6 desktop interface with live threat monitoring, interactive alert tables, and system health metrics |
+| **Desktop App** | PySide6 (Qt for Python) interface: dashboard with a live pipeline graph, paginated alerts with triage status and export, investigation details, All Logs, light/dark themes, desktop notifications |
 | **AI-Powered Explanations** | Every alert includes human-readable reasoning, risk scoring, and actionable suggested responses |
 | **Alert Deduplication** | Intelligent grouping of related alerts within configurable time windows to reduce analyst fatigue |
 | **Fully Offline** | All inference, processing, and UI run entirely on-premise — no internet connection required |
-| **Optional Online Enrichment** | AbuseIPDB, VirusTotal, Shodan, WHOIS, and geo-IP lookups are disabled by default and require explicit opt-in |
+| **Optional Investigations** | One click investigates an IP: WHOIS, geo-IP, AbuseIPDB, VirusTotal and Shodan lookups plus an AI-written threat report (NVIDIA NIM or OpenRouter), shown with a live investigation-steps graph. Disabled by default; requires explicit opt-in and your own API keys |
+| **Assistant** | Explains the selected alert (why it was raised, risk, recommended action) from local analysis; optional AI answers about your alerts are in development (Milestone 7) |
 | **Kill Switch** | Emergency stop mechanism to instantly halt all processing |
 | **Modular & Extensible** | Plugin-ready architecture designed for adding new ML models (Autoencoder, Transformer, etc.) |
-| **Cross-Platform** | Runs on Windows, macOS, and Linux |
+| **Cross-Platform** | Python + Qt code runs on Windows, macOS and Linux; developed and tested on Windows 11. Live system-log monitoring is Windows-only and needs administrator rights |
 
 ---
 
@@ -52,12 +53,12 @@ SOC Copilot follows a **layered architecture** with clear separation of concerns
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│                     PRESENTATION LAYER (PyQt6)                      │
+│                    PRESENTATION LAYER (PySide6)                     │
 │  ┌────────────┐  ┌─────────────┐  ┌──────────┐  ┌───────────────┐  │
 │  │  Dashboard  │  │ Alerts View │  │ AI Asst. │  │ Config Panel  │  │
 │  └─────┬──────┘  └──────┬──────┘  └────┬─────┘  └───────┬───────┘  │
 │        └────────────────┼──────────────┼─────────────────┘          │
-│                    Controller Bridge (QThread)                       │
+│            Controller Bridge (signals + worker threads)              │
 ├──────────────────────────────────────────────────────────────────────┤
 │                      CONTROLLER LAYER                                │
 │  ┌───────────────────────────────────────────────────────────┐      │
@@ -163,7 +164,8 @@ Text log ML alerts and network-flow ML alerts are **merged into a unified alert 
 | **Language** | Python 3.10+ | Core platform |
 | **ML Framework** | scikit-learn ≥ 1.3 | Isolation Forest, Random Forest, StandardScaler, LabelEncoder |
 | **Data Processing** | pandas ≥ 2.0, NumPy ≥ 1.24 | Feature engineering, data manipulation |
-| **Desktop UI** | PyQt6 ≥ 6.5 | Dashboard, alerts view, configuration panels |
+| **Desktop UI** | PySide6-Essentials ≥ 6.8 | Qt for Python (signed Windows binaries): dashboard, alerts, investigation, assistant, settings |
+| **Online agents (optional)** | httpx, ipwhois, diskcache, python-dotenv | Threat-intel lookups, AI report calls, 6-hour result cache, `.env` loading |
 | **Model Persistence** | joblib ≥ 1.3 | Serialized model storage |
 | **Configuration** | pydantic ≥ 2.0, PyYAML ≥ 6.0 | Type-safe config validation |
 | **Log Parsing** | python-evtx ≥ 0.8 | Windows Event Log parsing |
@@ -210,7 +212,10 @@ python scripts/train_models.py
 #    Text-log classifier (synthetic training data, no download needed)
 python scripts/train_text_log_model.py
 
-# 6. Launch the application
+# 6. (Optional) online investigations: copy the template and add your API keys
+copy .env.example .env          # Windows (cp on Linux/macOS)
+
+# 7. Launch the application
 python launch_ui.py
 ```
 
@@ -240,7 +245,7 @@ python launch_ui.py
 
 ### CLI Entry Point
 
-After installation, `soc-copilot` launches the desktop UI when run with no command (same as `soc-copilot ui`). Other commands: `analyze`, `status`, `feedback`, `drift`, `calibrate`, `governance`, `system-logs` (run `soc-copilot --help`).
+After installation, `soc-copilot` launches the desktop UI when run with no command (same as `soc-copilot ui`). Other commands: `analyze`, `status`, `feedback`, `drift`, `calibrate`, `governance`, `system-logs`, `killswitch`, `providers` (run `soc-copilot --help`).
 
 ---
 
@@ -256,22 +261,26 @@ python launch_ui.py
 
 The application opens with a **splash screen** → **main window** containing:
 
-#### Dashboard Tab
-- **Live threat feed**: Real-time alerts with priority-based color coding
-- **Risk distribution**: Visual breakdown of Low / Medium / High / Critical events
-- **System metrics**: Records processed, alerts generated, processing time
-- **Status bar**: Pipeline health, model loading status, active sources
+| Page | What you can do |
+|------|-----------------|
+| **Dashboard** | Threat level, alert counts per priority, the live **Pipeline** graph (each batch's path through ingest, text ML, brute-force rules, routing, the ML stages, alerts and storage, with replay of the last 20 runs) and the most recent alerts. **Upload logs** starts an analysis. |
+| **Alerts** | Search and filter by priority and triage status, page through all alerts, set triage status (New, In progress, Resolved, False positive), export to CSV/JSON, right-click an IP (investigate, copy, filter, show logs), **Investigate** an alert's source IP. |
+| **Investigation** | Full detail of one alert: scores, IPs, reasoning, suggested action, analyst feedback (accept, reject, reclassify). |
+| **Assistant** | Explanations of the selected alert: why it was raised, explanation, recommended action, risk. |
+| **All Logs** | Every processed log line with search and a filter (all, alerts only, benign only); **Clear logs** (with confirmation). |
+| **Settings** | Theme (dark/light, colour-blind-safe severities, reduce motion), desktop notifications, system log ingestion, system status, threat-intelligence provider status. |
 
-#### Alerts Tab
-- **Sortable alert table**: Filter by priority, classification, time range
-- **Alert details panel**: Click any alert for full analysis with reasoning
-- **AI explanations**: Natural language description of why each event is suspicious
-- **Suggested actions**: Concrete remediation steps for each alert
+The header chips show pipeline, ingestion, enrichment, kill switch, model integrity, providers and drift status at a glance. An investigation opens a side drawer with the live investigation-steps graph and, when it finishes, the threat report.
 
-#### Configuration Tab
-- **Threshold tuning**: Adjust anomaly, classification, and priority thresholds
-- **Model settings**: View and modify model parameters
-- **Ingestion settings**: Configure log sources and monitoring paths
+### Online Investigations (Optional)
+
+Detection never needs the internet. Investigations of an IP do, and stay off until you opt in:
+
+1. Copy `.env.example` to `.env` and add the keys you have (free accounts work, with daily limits; Shodan's free plan refuses some lookups): `ABUSEIPDB_API_KEY`, `VIRUSTOTAL_API_KEY`, `SHODAN_API_KEY`, and `NVIDIA_API_KEY` for the AI report (or `OPENROUTER_API_KEY` with `REPORT_LLM_PROVIDER=openrouter`).
+2. Set `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT=true` and restart the app.
+3. On the Alerts page, double-click an alert or press **Investigate**. Settings → *Threat intelligence providers* shows which providers are configured and reachable.
+
+Only the investigated IP (and, for the AI report, the lookup results) leave the machine. WHOIS and geo-IP need no key; providers without a key are skipped.
 
 ### File Upload
 
@@ -281,12 +290,11 @@ In the dashboard, use the **Upload Logs** button to select log files for analysi
 - `.log` / `.syslog` — Syslog and custom text logs
 - `.evtx` — Windows Event Logs
 
-### Real-Time Monitoring
+### Real-Time Monitoring (Windows Event Logs)
 
-The application can continuously monitor:
-- **Individual log files** in tail mode (watches for new entries)
-- **Directories** with pattern matching (e.g., all `.log` files in `/var/log/`)
-- **System logs** on Windows (requires appropriate permissions)
+Run the app as administrator (it asks for elevation) with `enabled: true` in `config/ingestion/system_logs.yaml`. Two PowerShell exporters write the Security and System event logs to `logs/system/`, the app analyses them in small batches, and the Dashboard shows a quiet "System logs: live" line (batches that raise alerts appear on the Pipeline graph). Closing the app stops the analysis and the exporters.
+
+The ingestion layer can also tail files and watch directories; the desktop app currently uses it for Windows event logs only.
 
 ### Command Line Analysis
 
@@ -307,7 +315,7 @@ soc-copilot analyze /path/to/logs/ --recursive
 ```
 SOC-Copilot/
 ├── src/soc_copilot/                  # Main source code
-│   ├── __init__.py                   # Package metadata (v0.1.0)
+│   ├── __init__.py                   # Package metadata (v1.0.0b1)
 │   ├── main.py                       # CLI entry point
 │   ├── cli.py                        # Command-line interface
 │   ├── pipeline.py                   # End-to-end SOC pipeline orchestrator
@@ -356,9 +364,15 @@ SOC-Copilot/
 │   │   ├── model_integrity.py        # SHA-256 model hash manifest
 │   │   └── network.py                # IP classification, online-enrichment flag
 │   │
+│   ├── phase2/                       # Calibration, drift monitoring, explainability, feedback
+│   ├── phase3/                       # Governance (approvals, audit log, kill switch state)
+│   │
 │   ├── mcp/                          # Optional online threat-intel investigation agents
-│   │   ├── orchestrator.py           # Runs Recon/Reputation/Shodan, then ReportAgent
-│   │   └── *_agent.py                # Individual agents (disabled unless opted in)
+│   │   ├── orchestrator.py           # Runs Recon/Reputation/Shodan in parallel, then ReportAgent
+│   │   ├── *_agent.py                # Individual agents (disabled unless opted in)
+│   │   ├── report_agent.py           # AI threat report (NVIDIA NIM / OpenRouter model chain)
+│   │   ├── assistant_agent.py        # Assistant prompt, bounded alert context, AI answers
+│   │   └── provider_registry.py      # Provider key/connectivity status
 │   │
 │   ├── phase4/                       # Real-time processing engine
 │   │   ├── kill_switch.py            # Emergency stop mechanism
@@ -370,23 +384,22 @@ SOC-Copilot/
 │   │   │   └── system_logs.py        # System log utilities
 │   │   ├── controller/               # Application orchestration
 │   │   │   ├── app_controller.py     # Main controller (ML + rule-based)
-│   │   │   ├── result_store.py       # In-memory result storage (max 1000)
+│   │   │   ├── result_store.py       # Results + triage (SQLite data/alerts/results.db, 1000 results)
 │   │   │   └── schemas.py            # AnalysisResult, AlertSummary, PipelineStats
 │   │   ├── config/                   # Phase 4 configuration
-│   │   └── ui/                       # Desktop UI (PyQt6)
-│   │       ├── main_window.py        # Main application window
-│   │       ├── dashboard.py          # Real-time monitoring dashboard
-│   │       ├── dashboard_v2.py       # Enhanced dashboard v2
-│   │       ├── dashboard_components.py # Reusable dashboard widgets
-│   │       ├── alerts_view.py        # Alert table & filtering
-│   │       ├── alert_details.py      # Detailed alert analysis panel
-│   │       ├── assistant_panel.py    # AI explanation assistant
-│   │       ├── config_panel.py       # Settings & configuration UI
-│   │       ├── controller_bridge.py  # QThread bridge (UI ↔ Controller)
-│   │       ├── splash_screen.py      # Application splash screen
-│   │       ├── system_status_bar.py  # System health status bar
-│   │       ├── state_constants.py    # UI state definitions
-│   │       └── about_dialog.py       # About dialog
+│   │   └── ui/                       # Desktop UI (PySide6)
+│   │       ├── main_window.py        # Main window, navigation, header status chips
+│   │       ├── dashboard_v2.py       # Dashboard (metrics, upload, recent alerts)
+│   │       ├── pipeline_card.py      # Live Pipeline card (+ replay); pipeline_graph.py draws it
+│   │       ├── alerts_view.py        # Alert table: filters, triage, pagination, IP menu
+│   │       ├── alert_details.py      # Investigation page (alert detail, feedback)
+│   │       ├── report_drawer.py      # Investigation report side drawer + steps graph
+│   │       ├── assistant_panel.py    # Assistant
+│   │       ├── all_logs_view.py      # All Logs page
+│   │       ├── config_panel.py       # Settings page
+│   │       ├── controller_bridge.py  # UI ↔ controller: signals, background workers
+│   │       ├── theme.py, components.py, icons.py, motion.py  # Design system
+│   │       └── notifications.py      # System-tray notifications
 │   │
 │   └── ui/                           # Legacy/alternate UI components
 │
@@ -416,7 +429,10 @@ SOC-Copilot/
 ├── scripts/                          # Utility scripts
 │   ├── train_models.py               # Network-flow model training (CICIDS2017)
 │   ├── train_text_log_model.py       # Text log classifier training
+│   ├── calibrate_anomaly.py          # Anomaly-score calibration for existing models
 │   ├── build_exe.py                  # PyInstaller build script (uses soc_copilot.spec)
+│   ├── build_installer.py            # Inno Setup installer (installer/installer.iss)
+│   ├── run_tests_batched.py          # Full test suite in fresh-process batches (~3 min)
 │   ├── generate_assets.py            # Asset generation
 │   └── exporters/                    # Data export utilities
 │
@@ -427,7 +443,8 @@ SOC-Copilot/
 │   └── conftest.py                   # Shared pytest fixtures
 │
 ├── docs/                             # Documentation
-│   ├── DEVELOPER_MANUAL.md           # Developer guide
+│   ├── ARCHITECTURE_AND_ROADMAP.md   # Current architecture, resolved issues, roadmap
+│   ├── DEVELOPER_MANUAL.md           # Developer guide (January 2026)
 │   ├── USER_MANUAL.md                # End-user manual
 │   ├── UML_Diagrams.md               # System design diagrams
 │   ├── PROJECT_DOCUMENTATION.md      # Full project documentation
@@ -488,19 +505,20 @@ Defines the 64–78 features extracted by the four feature engineering pipelines
 ### `config/model_config.yaml` — Model Hyperparameters
 
 ```yaml
-# Isolation Forest
 isolation_forest:
   n_estimators: 100
-  contamination: 0.01       # Expected 1% anomaly rate
+  contamination: 0.1        # Expected proportion of anomalies
   max_features: 1.0
 
-# Random Forest
 random_forest:
   n_estimators: 100
-  max_depth: null            # Unlimited depth
-  class_weight: balanced     # Handle class imbalance
+  max_depth: 20
+  class_weight: "balanced"  # Handle class imbalance
   random_state: 42
+  n_jobs: -1                # Use all CPU cores
 ```
+
+> The training scripts set their own values: the shipped models use 1% contamination (Isolation Forest) and unlimited depth (Random Forest), as listed under [ML Models](#-ml-models).
 
 ### Production Security Flags
 
@@ -513,6 +531,8 @@ SOC_COPILOT_STRICT_MODEL_INTEGRITY=true
 # Keep false/unset for offline operation. Set true only after approving external lookups.
 SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT=false
 ```
+
+All settings and API keys are listed in `.env.example`; [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#environment-variables) explains each one. Never commit `.env`.
 
 Production model bundles should include `data/models/model_hashes.json` generated from trusted model artifacts.
 
@@ -609,11 +629,14 @@ The four feature extractors produce a rich representation of each log event:
 
 ## 🧪 Testing
 
-The project includes comprehensive unit and integration tests:
+About 1,250 unit and integration tests run headless (offscreen Qt), with no network access:
 
 ```bash
-# Run all tests
-python -m pytest tests/ -v
+# Full suite in fresh-process batches (~3 minutes) - the recommended way
+python scripts/run_tests_batched.py
+
+# Single process (works, but takes 15-50 minutes: leftover test widgets slow down theme switches)
+QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q
 
 # Run unit tests only
 python -m pytest tests/unit/ -v
@@ -626,14 +649,16 @@ python -m pytest tests/ --cov=soc_copilot --cov-report=html
 
 # Run specific test files
 python -m pytest tests/unit/test_controller_sprint15.py -v
-python -m pytest tests/unit/test_dashboard_states.py -v
+python -m pytest tests/unit/test_m7_assistant_bridge.py -v
 ```
 
 ### Key Test Areas
 - **Controller tests**: `test_controller_sprint15.py` (batch processing, stats, results)
-- **Dashboard state tests**: `test_dashboard_states.py` (UI state transitions)
-- **Shutdown tests**: `test_controller_shutdown.py` (graceful shutdown, kill switch)
-- **Deduplication tests**: `test_deduplication.py` (alert grouping)
+- **Pipeline graph tests**: `test_m6a_*.py`, `test_m6b_*.py` (live pipeline and investigation graphs)
+- **Assistant tests**: `test_assistant_agent.py`, `test_m7_*.py` (prompt limits, fallbacks, read-only)
+- **Shutdown tests**: `test_controller_shutdown.py`, `test_launcher_shutdown.py` (graceful shutdown, kill switch)
+- **Deduplication tests**: `tests/test_deduplication.py` (alert grouping)
+- **UI guards**: colours only from theme tokens, no emoji, Qt callback errors fail the test
 
 ---
 
@@ -644,7 +669,9 @@ python -m pytest tests/unit/test_dashboard_states.py -v
 | Problem | Solution |
 |---------|----------|
 | **"Pipeline not loaded" error** | Run `python scripts/train_models.py` to generate model files |
-| **PyQt6 import error** | Install with `pip install PyQt6>=6.5.0` |
+| **"DLL load failed ... An Application Control policy has blocked this file"** | Windows Smart App Control blocked an unsigned library. The app uses PySide6, whose libraries are signed; reinstall with `pip install -e .`. If another package is blocked, see the Smart App Control notes in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#troubleshooting) |
+| **PySide6 import error** | Install the dependencies: `pip install -e .` |
+| **Investigations show "enrichment disabled" or missing keys** | Set `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT=true` and the API keys in `.env`, then restart; check Settings → *Threat intelligence providers* |
 | **"No module named soc_copilot"** | Install the package: `pip install -e .` or set `PYTHONPATH=src` |
 | **0 records parsed from `.log` file** | The ML pipeline works with the full UI (file upload via dashboard). Use `python launch_ui.py` and upload logs through the GUI |
 | **Permission errors** | Ensure write access to `data/` and `logs/` directories |
@@ -694,7 +721,7 @@ pip install pyinstaller>=6.0.0
 python scripts/build_exe.py
 ```
 
-The executable will be generated in the `dist/` directory.
+The app is built as `dist/SOC Copilot/SOC Copilot.exe`, with the trained models (`data/models/`) and `config/` bundled inside; train the models before building. Your `.env` and API keys are **not** included. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#3-standalone-executable-pyinstaller) for the current limitations of the executable (unsigned, keys and data stored next to the program).
 
 ### Security Considerations
 - Run with **minimal required permissions** (least privilege)
@@ -757,9 +784,11 @@ Copyright (c) 2026 SOC Copilot Team
 
 | Document | Description |
 |----------|-------------|
+| [Architecture & Roadmap](docs/ARCHITECTURE_AND_ROADMAP.md) | Current architecture, resolved issues, known gaps and milestones (the most up-to-date document) |
 | [Architecture](docs/ARCHITECTURE.md) | System architecture, data flow, and module reference |
 | [Deployment Guide](docs/DEPLOYMENT.md) | Local, admin, PyInstaller, and network deployment |
-| [Developer Manual](docs/DEVELOPER_MANUAL.md) | Developer guide and code reference |
+| [Developer Manual](docs/DEVELOPER_MANUAL.md) | Developer guide and code reference (January 2026; parts are outdated) |
+| [Production Checklist](docs/PRODUCTION_CHECKLIST.md) | Checks before deploying or publishing |
 | [User Manual](docs/USER_MANUAL.md) | End-user operation guide |
 | [Contributing](CONTRIBUTING.md) | Contribution guidelines |
 | [Changelog](CHANGELOG.md) | Version history |

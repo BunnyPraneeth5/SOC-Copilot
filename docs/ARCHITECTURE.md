@@ -6,14 +6,14 @@ SOC Copilot follows a **layered architecture** with clear separation of concerns
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│                    PRESENTATION LAYER (PyQt6)                       │
+│                    PRESENTATION LAYER (PySide6)                     │
 │                                                                     │
-│  Dashboard  │  Alerts View  │  AI Assistant  │  Config Panel        │
-│  Real-time  │  Filter/Sort  │  Explanations  │  Settings            │
-│  metrics    │  drill-down   │  per alert     │  thresholds          │
+│  Dashboard  │  Alerts View  │  Assistant     │  Settings            │
+│  Pipeline   │  Triage,      │  Explanations  │  Theme, providers,   │
+│  graph      │  investigate  │  per alert     │  system logs         │
 ├─────────────┴───────────────┴────────────────┴──────────────────────┤
-│                    CONTROLLER BRIDGE (QThread)                       │
-│           Offloads heavy processing from the UI thread               │
+│              CONTROLLER BRIDGE (signals + worker threads)            │
+│     Uploads on a QThread, investigations on QThreadPool workers      │
 ├─────────────────────────────────────────────────────────────────────┤
 │                    CONTROLLER LAYER                                  │
 │                                                                     │
@@ -42,6 +42,8 @@ SOC Copilot follows a **layered architecture** with clear separation of concerns
 │  Micro-Batch Buffer ─── Kill Switch                                  │
 └─────────────────────────────────────────────────────────────────────┘
 ```
+
+Optional **investigation agents** (`src/soc_copilot/mcp/`) sit beside the controller: on request they look up an IP (WHOIS, geo-IP, AbuseIPDB, VirusTotal, Shodan) in parallel and ask an AI model (NVIDIA NIM / OpenRouter) for a threat report. They only run when online enrichment is enabled.
 
 ## Data Flow
 
@@ -87,13 +89,16 @@ ML model layer with two independent models plus an ensemble:
 - **Ensemble Coordinator** — Combines scores with configurable weights
 
 ### `src/soc_copilot/phase4/controller/`
-Application orchestrator. `AppController` manages the ML pipeline, text log classifier, rule-based fallback, result storage, and dashboard state reporting.
+Application orchestrator. `AppController` manages the ML pipeline, text log classifier, rule-based fallback, result storage (SQLite `data/alerts/results.db`, with triage status), pipeline stage events, and dashboard state reporting. It has no Qt dependency.
+
+### `src/soc_copilot/mcp/`
+Optional online investigation agents (Recon, Reputation, Shodan) run in parallel by `MCPOrchestrator`, with a 6-hour cache, and `ReportAgent`, which asks an AI model chain for a structured threat report. `assistant_agent.py` builds the Assistant's bounded prompt. Everything here is gated by `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT`.
 
 ### `src/soc_copilot/phase4/ingestion/`
 Real-time log ingestion with micro-batching. Watches files/directories, buffers records, and flushes batches to the controller at configurable intervals.
 
 ### `src/soc_copilot/phase4/ui/`
-PyQt6 desktop interface with dashboard, alerts view, AI assistant panel, configuration panel, and system status bar.
+PySide6 (Qt for Python) desktop interface: dashboard with the live Pipeline graph, alerts view with triage and export, investigation page and report drawer, Assistant, All Logs, Settings, header status chips and tray notifications. `ControllerBridge` is the only way the UI talks to the controller; it is read-only for analysis data except feedback, triage status and clearing logs.
 
 ### `models/text_log_classifier/`
 Separate Random Forest classifier (12 features, 5 classes) trained on text log characteristics. Used for custom log formats that the network-flow model can't handle.
@@ -113,7 +118,8 @@ All configs use YAML and live in `config/`:
 ## Security Architecture
 
 - **Offline core** — Detection, inference, UI, governance, and storage run locally with no cloud dependency
-- **Optional online enrichment** — External reputation/recon lookups are blocked unless `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT=true`
+- **Optional online enrichment** — External reputation/recon lookups and AI reports are blocked unless `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT=true`; only the investigated target and lookup results are sent
+- **Model integrity** — Model files are checked against SHA-256 hashes in `data/models/model_hashes.json` before loading (strict mode refuses unknown files)
 - **Permission-aware** — Checks OS permissions before accessing system logs
 - **Kill switch** — Emergency stop mechanism via file-based flag
 - **Governance layer** — Phase 3 governance controls and audit logging

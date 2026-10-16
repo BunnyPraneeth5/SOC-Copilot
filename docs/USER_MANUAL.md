@@ -1,8 +1,8 @@
 # SOC Copilot — User Manual
 
-**Version**: 2.0  
+**Version**: 2.1 (app 1.0.0-beta.1)  
 **For**: SOC Analysts & Security Operators  
-**Date**: January 2026
+**Date**: October 2026
 
 ---
 
@@ -45,14 +45,16 @@ SOC Copilot is an **offline, desktop-based security analysis tool** that helps S
 | **Hybrid Detection** | Combines anomaly detection + threat classification |
 | **Prioritized Alerts** | P0 (Critical) to P4 (Informational) |
 | **Explainability** | Every alert includes reasoning |
-| **Offline Operation** | No internet connection required |
+| **Desktop App** | Dashboard with a live pipeline graph, alert triage, investigation details, Assistant, All Logs |
+| **Offline Operation** | No internet connection required for detection |
+| **Optional Investigations** | Look up an IP with threat-intelligence services and get an AI-written report, only if you enable it |
 | **Analyst Control** | You are always in control |
 
 ### 1.3 What SOC Copilot Does NOT Do
 
 - Does NOT automatically block or quarantine threats
 - Does NOT learn or update models automatically
-- Does NOT require internet connectivity
+- Does NOT require internet connectivity (online investigations are optional and off by default)
 - Does NOT replace analyst judgment
 
 ---
@@ -67,7 +69,7 @@ SOC Copilot is an **offline, desktop-based security analysis tool** that helps S
 | **Python** | 3.10 or higher |
 | **RAM** | 8 GB minimum |
 | **Disk Space** | 2 GB for application + models |
-| **Display** | Terminal/command prompt access |
+| **Display** | Desktop session for the app (1280×720 or larger); a terminal for the CLI |
 
 ### 2.2 Recommended Requirements
 
@@ -85,7 +87,8 @@ SOC Copilot automatically installs required dependencies:
 - scikit-learn (machine learning)
 - pydantic (data validation)
 - structlog (logging)
-- PyQt6 (optional UI components)
+- PySide6-Essentials (desktop UI)
+- httpx, ipwhois, diskcache (optional online investigations)
 
 ---
 
@@ -111,8 +114,13 @@ source venv/bin/activate
 # Step 4: Install SOC Copilot
 pip install -e .
 
-# Step 5: Verify installation
-python -c "from soc_copilot import create_soc_copilot; print('Installation successful!')"
+# Step 5: Train the models (first run only)
+#   Network-flow models need the CICIDS2017 CSVs in data/datasets/kaggle/CICIDS2017/
+python scripts/train_models.py
+python scripts/train_text_log_model.py
+
+# Step 6: Verify installation
+python check_requirements.py
 ```
 
 ### 3.2 Verify Models Are Available
@@ -122,19 +130,21 @@ python -c "from soc_copilot import create_soc_copilot; print('Installation succe
 python -m soc_copilot.cli status
 ```
 
-Expected output:
+Expected output (followed by log lines confirming each model file was verified and loaded):
 ```
-╔══════════════════════════════════════════════════════════════╗
-║                      SOC Copilot Status                       ║
-╟──────────────────────────────────────────────────────────────╢
-║ Version: 0.1.0                                                ║
-║ Models Directory: data/models                                 ║
-║                                                               ║
-║ Models:                                                       ║
-║   • Isolation Forest: ✅ Loaded                               ║
-║   • Random Forest: ✅ Loaded                                  ║
-║   • Feature Order: ✅ 78 features                             ║
-╚══════════════════════════════════════════════════════════════╝
+SOC Copilot Status
+========================================
+
+Models Directory: data/models
+
+Model Files:
+  Isolation Forest: ✅
+  Random Forest: ✅
+  Feature Order: ✅
+  Label Map: ✅
+
+Feature Count: 78
+Classes: Benign, DDoS, BruteForce, Malware, Exfiltration
 ```
 
 ---
@@ -180,7 +190,28 @@ SOC Copilot/
 
 ## 5. How to Run the Application
 
-### 5.1 Basic Analysis
+### 5.1 Desktop App (recommended)
+
+```bash
+python launch_ui.py
+```
+
+On Windows the app asks for administrator rights so it can read the Windows event logs; you can decline and still analyse uploaded files.
+
+| Page | What you can do |
+|------|-----------------|
+| **Dashboard** | See the threat level and alert counts, watch each batch move through the live **Pipeline** graph (replay the last 20 runs with the play button), and press **Upload logs** to analyse a file (CSV, JSON/JSONL, syslog/text, EVTX). |
+| **Alerts** | Search and filter, set triage status (New, In progress, Resolved, False positive), export to CSV/JSON, right-click an IP for actions, and **Investigate** an alert's source IP. |
+| **Investigation** | Read one alert in full and give feedback (accept, reject, reclassify), which is stored for retraining. |
+| **Assistant** | Ask why an alert was raised, for an explanation, the recommended action or the risk. |
+| **All Logs** | Search every processed log line; filter all / alerts only / benign only; clear logs. |
+| **Settings** | Theme and accessibility, desktop notifications, system log ingestion, system and provider status. |
+
+**Online investigations (optional).** To look up an IP with AbuseIPDB, VirusTotal, Shodan, WHOIS and geo-IP and get an AI-written report: copy `.env.example` to `.env`, add your API keys, set `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT=true` and restart. Then double-click an alert or press **Investigate**; the report opens in a side drawer with a live graph of the investigation steps. Only the investigated IP and the lookup results leave your machine.
+
+### 5.2 Command-Line Analysis
+
+#### Basic Analysis
 
 ```bash
 # Analyze a single log file
@@ -190,7 +221,7 @@ python -m soc_copilot.cli analyze path/to/logs.json
 python -m soc_copilot.cli analyze path/to/logs/ --recursive
 ```
 
-### 5.2 Common Options
+#### Common Options
 
 | Option | Description | Example |
 |--------|-------------|---------|
@@ -199,7 +230,7 @@ python -m soc_copilot.cli analyze path/to/logs/ --recursive
 | `--output-file` | Save output to file | `--output-file report.txt` |
 | `--recursive` | Include subdirectories | `--recursive` |
 
-### 5.3 Example Commands
+#### Example Commands
 
 ```bash
 # Analyze with JSON output
@@ -719,7 +750,17 @@ If files are missing, you need to train models (offline, requires training data)
 - Increase system RAM
 - Close other applications
 
-### 13.6 Command Not Found
+### 13.6 App Does Not Start: "An Application Control policy has blocked this file"
+
+**Cause**: Windows Smart App Control refused to load an unsigned library.
+
+**Solution**: The app uses PySide6, whose libraries are signed. Reinstall the dependencies with `pip install -e .`. If another package is still blocked, see the Troubleshooting table in `docs/DEPLOYMENT.md`.
+
+### 13.7 Investigations Say "Enrichment Disabled" or a Key Is Missing
+
+**Solution**: Set `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT=true` and the provider keys in `.env`, then restart the app. Settings → *Threat intelligence providers* shows which providers are configured and reachable.
+
+### 13.8 Command Not Found
 
 **Error**: `python: command not found` or `soc-copilot: command not found`
 

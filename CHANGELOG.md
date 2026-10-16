@@ -1,4 +1,35 @@
-# SOC Copilot UI/UX Changelog
+# SOC Copilot Changelog
+
+## Version 1.0.0-beta.1 - Unreleased (October 2026)
+
+Summary of the work since 0.2.0. Details, measurements and the reasons behind each fix are in `docs/ARCHITECTURE_AND_ROADMAP.md`.
+
+### Investigations and AI
+- Online investigation agents: WHOIS/RDAP, geo-IP, AbuseIPDB, VirusTotal and Shodan run in parallel with a 6-hour cache; off unless `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT=true`.
+- AI threat reports from NVIDIA NIM or OpenRouter, with a fallback model chain (default `nvidia/nemotron-3-super-120b-a12b`, then `deepseek-ai/deepseek-v4.1-flash`) and clear messages for retired models.
+- Investigate from the Alerts page; the report opens in a side drawer with a live investigation-steps graph.
+- Provider status in Settings and the header chips.
+- Assistant groundwork (Milestone 7, in progress): bounded alert context, AI answer chain with template fallback, background answering, Settings switch "Use online AI for typed questions" (off by default).
+
+### Desktop app
+- Central theme (dark/light, colour-blind-safe severities, reduce motion), Feather icons, shared components.
+- Live Pipeline graph on the dashboard with packet animation and replay of the last 20 runs.
+- Alerts: pagination, triage status, CSV/JSON export, IP context menu, keyboard shortcuts.
+- All Logs page with Clear logs; desktop notifications for new high-priority alerts.
+- Switched from PyQt6 to PySide6 because Windows Smart App Control blocks PyQt6's unsigned binaries.
+
+### Detection
+- Network-flow features reach the models under their standardized names; CSV uploads now reach the ML pipeline.
+- CICIDS2017 web attacks mapped to BruteForce; anomaly scores calibrated against benign traffic.
+- Confident attacks at medium risk raise a P2-Medium alert; uncertain Malware/Exfiltration guesses no longer raise P1 alerts.
+
+### Reliability
+- Analyses run one at a time (uploads and live system logs no longer overlap).
+- Alert storage prunes alert-free results first; system-log exporters start only when enabled.
+- Fixed a random crash after investigations / Assistant answers, old fields painted over the Investigation page, and a warning flood plus crash when closing the app with live system logs.
+- Model files are verified against SHA-256 hashes before loading.
+
+---
 
 ## Version 0.2.0 - UI Optimization Release
 

@@ -29,7 +29,9 @@ Use this before publishing or deploying SOC Copilot in a real environment.
 
 ## Release
 
-- Build installers/executables from a clean environment.
+- Build installers/executables from a clean environment, and check that no `.env` or API keys are inside the output.
+- Sign the executable (and installer) with a trusted code-signing certificate; unsigned builds trigger SmartScreen and can be blocked outright by Windows Smart App Control.
+- Store user data (alerts, logs, feedback) in a per-user folder, not next to the program.
 - Verify least-privilege operation and admin-mode behavior.
 - Run focused security tests and dependency/CVE scans.
-- Review license compatibility for datasets, model files, dependencies, and generated artifacts.
+- Review license compatibility for datasets, model files, dependencies, and generated artifacts (PySide6 is LGPL: ship its libraries as replaceable files with the licence notice).
