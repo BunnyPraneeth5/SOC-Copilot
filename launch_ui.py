@@ -68,10 +68,33 @@ def check_optional_permissions(project_root: Path) -> dict:
     return result
 
 
+def stop_background_work(background: dict) -> None:
+    """Stop live system-log analysis, then the log exporters (app exit).
+
+    The collector analyses batches on daemon threads. Left running, they
+    were still predicting while Python shut down: scikit-learn printed
+    hundreds of warnings and the interpreter aborted on a locked stderr.
+    ``background`` holds "integration" and "exporters"; entries are
+    removed as they are stopped, so a second call does nothing.
+    """
+    integration = background.pop("integration", None)
+    if integration is not None:
+        try:
+            integration.stop()
+        except Exception:
+            pass
+    for proc in background.pop("exporters", None) or []:
+        try:
+            proc.terminate()
+        except Exception:
+            pass
+
+
 def main():
     """Launch SOC Copilot UI with robust error handling and graceful degradation"""
-    # Track background exporter processes for cleanup
+    # Background work stopped on exit: live analysis + exporter processes
     exporter_processes = []
+    background = {"integration": None, "exporters": exporter_processes}
     
     try:
         # Check if we're in the right directory
@@ -105,6 +128,7 @@ def main():
         if optional_perms.get("has_system_log_access"):
             if system_logs_on:
                 exporter_processes = start_system_log_exporters(project_root)
+                background["exporters"] = exporter_processes
                 if exporter_processes:
                     print(f"Started {len(exporter_processes)} system log exporter(s).")
             else:
@@ -221,6 +245,7 @@ def main():
                 system_log_integration = start_system_log_ingestion(
                     controller, kill_switch, project_root
                 )
+                background["integration"] = system_log_integration
             else:
                 print("  System log ingestion: off (config/ingestion/system_logs.yaml)")
         
@@ -230,6 +255,8 @@ def main():
         from soc_copilot.core.logging import get_logger
         install_excepthook(get_logger("soc_copilot.ui"))
         app = QApplication(sys.argv)
+        # Stop live analysis while Python is still fully running
+        app.aboutToQuit.connect(lambda: stop_background_work(background))
 
         # Apply central theme (persisted preference, dark default)
         from soc_copilot.phase4.ui.theme import ThemeManager
@@ -296,12 +323,8 @@ def main():
         print("3. Check logs in logs/ directory")
         sys.exit(1)
     finally:
-        # Cleanup: stop system log exporters
-        for proc in exporter_processes:
-            try:
-                proc.terminate()
-            except Exception:
-                pass
+        # Cleanup if the app ended before aboutToQuit (no-op otherwise)
+        stop_background_work(background)
 
 
 def is_admin() -> bool:
