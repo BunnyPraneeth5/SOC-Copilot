@@ -166,7 +166,8 @@ Threat intelligence APIs are called in the `mcp` layer. `ReputationAgent` hits V
 - **Inputs/Outputs:** Takes user clicks and file paths. Outputs rendered data tables and status, and sends requests to the ControllerBridge.
 - **Design system:** colours come only from theme tokens (`theme.py`, light/dark + colour-blind-safe), icons from `icons.py` (Feather, no emoji), and shared building blocks from `components.py` (page header, table badges, switches, settings cards). Hex-colour and emoji guard tests enforce this.
 - **Read-only bridge:** the UI cannot change analysis data. The only exceptions are narrow and audited: analyst feedback, triage status, and `clear_logs(confirmed=True)` after a confirmation dialog.
-- **Known limitations:** The Assistant answers from fixed templates (not yet connected to the LLM); the alerts-table double-click investigates the source IP only.
+- **Assistant (Milestone 7):** quick buttons always answer from local templates; typed questions go to the report LLM chain only when online enrichment and Settings → "Use online AI for typed questions" are both on. Every answer is labelled AI, Template (with the reason) or Out of scope.
+- **Known limitations:** the alerts-table double-click investigates the source IP only; the Assistant's template answers match keywords, so a template fallback can be generic.
 
 #### Config/Auth Layer
 
@@ -306,12 +307,12 @@ SOC Copilot is moving from a purely reactive analysis tool to an active investig
 
 - **A cloud-based SaaS:** SOC Copilot will remain an offline detection core with optional online threat-intelligence enrichment, desktop-first. Data sovereignty is the primary value proposition.
 - **An enterprise Splunk/Elastic replacement:** It is a localized, tactical assistant, not a petabyte-scale data lake.
-- **A general-purpose AI assistant:** The LLM integration is strictly sandboxed to threat reporting; it will not answer general queries.
+- **A general-purpose AI assistant:** The LLM integration is strictly sandboxed to threat reporting and to questions about the analyst's own alerts and logs (the Assistant); off-topic questions are refused and it will not answer general queries.
 - **Dependent on paid APIs for core detection:** The ML models handle core detection offline. APIs (VirusTotal, Shodan) are for enrichment only.
 
 ### 7. Milestone Roadmap (1-4 Week Sprint)
 
-Milestones 1–5, 5b, 6a and 6b are done. Milestone 7 (Assistant ↔ LLM) is next.
+Milestones 1–7 (with 5b, 6a and 6b) are done.
 
 #### Milestone 1: Reputation and Shodan Agent Implementation — ✅ Done (05/07/2026)
 
@@ -440,10 +441,10 @@ Embed an animated, real-time pipeline graph in the dashboard so analysts can see
   - **Live system logs (option C):** batches carry their source (upload with file name / system logs). Uploads and system batches that raise alerts, fail or are blocked appear on the graph and in replay; routine system batches only update a quiet "System logs: live · 7 events at 00:49:22 · no alerts" line in the card header.
   - **Verification:** headless screenshots in dark and light (drawer at 440 px and its 320 px minimum; dashboard at 1500x950 and 1280x720); a real investigation with the configured keys; suite at 1181 passed, 7 skipped.
 
-#### Milestone 7: Assistant ↔ LLM
+#### Milestone 7: Assistant ↔ LLM — ✅ Done (17/10/2026)
 
 - **Goal:** Connect the Assistant to the configured LLM provider so analysts can ask about their alerts in plain language.
-- **Why it matters:** The Assistant currently answers from fixed templates.
+- **Why it matters:** The Assistant answered only from fixed templates.
 - **Files affected:** `src/soc_copilot/phase4/ui/assistant_panel.py`, `src/soc_copilot/phase4/ui/controller_bridge.py`, a new assistant module reusing the `ReportLLMAdapter` providers.
 - **Estimated complexity:** Medium
 - **Dependencies:** Milestones 2 and 5.
@@ -453,7 +454,13 @@ Embed an animated, real-time pipeline graph in the dashboard so analysts can see
   - Template fallback: when online enrichment is disabled, the provider is unusable, or the call fails or times out, the current template answers are used and labelled as such.
   - The LLM call runs off the UI thread (`QThreadPool`).
 - **Risks:** Alert data leaving the machine — gated by the `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT` opt-in; prompt injection through log contents — log text is passed to the model as data, not instructions.
-- **Status:** Not started
+- **Implemented:**
+  - **Prompt and context** (`mcp/assistant_agent.py`): the question (max 500 characters), the selected alert with its triage status, up to 5 related log lines of its batch and source IP (400 characters each, under `untrusted_log_text`), totals by priority and class, the 10 newest alerts (summary rows) and the last 3 exchanges, as JSON capped at 12,000 characters (when too long: the recent-alert rows go first, oldest row first, then the oldest exchanges, then log lines; the selected alert, the totals and the question are always kept). Control characters are stripped. The system prompt treats all data as untrusted evidence, forbids invented facts, says the Assistant cannot change anything, and asks for exactly `OFF_TOPIC` on unrelated questions.
+  - **Answer chain:** reuses `build_report_llm_chain` (same provider, keys and fallback models; `max_tokens=1000`) with 25 s per model and 45 s in total. Results: AI answer (reasoning `<think>` blocks removed, 3,000 characters max), off-topic refusal, or template with a reason (enrichment off, no key, bad provider setting, timeout, last error). Only the model, time and prompt size are logged, never the prompt.
+  - **Off the UI thread:** `ControllerBridge.ask_assistant` builds the snapshot on the UI thread from read-only getters and hands a plain-data copy to an `AssistantWorker` on `QThreadPool`; the answer returns as `assistantAnswered(request_id, answer)`.
+  - **Second opt-in:** Settings → Assistant → "Use online AI for typed questions" (off by default, saved with the UI preferences, greyed out while online enrichment is off). Enrichment alone allows IP lookups; this switch also allows log snippets to go to the AI provider.
+  - **Panel:** "Thinking…" with animated dots (static with Reduce motion), input disabled while waiting, late answers dropped when the alert changes, a mode line and subtitle saying what leaves the machine. Quick buttons and greetings stay local. Messages are escaped (HTML in logs or answers shows literally) and redrawn on a theme switch.
+- **Verification:** tests with fake models and no network (prompt limits, injection kept in the data, fallbacks, timeouts, off-topic, read-only with a real controller, panel states); headless screenshots in dark and light; suite at 1277 passed, 7 skipped. A live check with real NVIDIA calls is pending.
 
 #### Backlog
 

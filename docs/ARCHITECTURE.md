@@ -92,7 +92,7 @@ ML model layer with two independent models plus an ensemble:
 Application orchestrator. `AppController` manages the ML pipeline, text log classifier, rule-based fallback, result storage (SQLite `data/alerts/results.db`, with triage status), pipeline stage events, and dashboard state reporting. It has no Qt dependency.
 
 ### `src/soc_copilot/mcp/`
-Optional online investigation agents (Recon, Reputation, Shodan) run in parallel by `MCPOrchestrator`, with a 6-hour cache, and `ReportAgent`, which asks an AI model chain for a structured threat report. `assistant_agent.py` builds the Assistant's bounded prompt. Everything here is gated by `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT`.
+Optional online investigation agents (Recon, Reputation, Shodan) run in parallel by `MCPOrchestrator`, with a 6-hour cache, and `ReportAgent`, which asks an AI model chain for a structured threat report. `assistant_agent.py` builds the Assistant's bounded prompt and answers typed questions with the same model chain (template fallback, off-topic refusal); a second opt-in in Settings controls it. Everything here is gated by `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT`.
 
 ### `src/soc_copilot/phase4/ingestion/`
 Real-time log ingestion with micro-batching. Watches files/directories, buffers records, and flushes batches to the controller at configurable intervals.

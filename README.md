@@ -40,7 +40,7 @@ SOC Copilot is an offline-first, desktop-based security analysis platform that c
 | **Alert Deduplication** | Intelligent grouping of related alerts within configurable time windows to reduce analyst fatigue |
 | **Fully Offline** | All inference, processing, and UI run entirely on-premise — no internet connection required |
 | **Optional Investigations** | One click investigates an IP: WHOIS, geo-IP, AbuseIPDB, VirusTotal and Shodan lookups plus an AI-written threat report (NVIDIA NIM or OpenRouter), shown with a live investigation-steps graph. Disabled by default; requires explicit opt-in and your own API keys |
-| **Assistant** | Explains the selected alert (why it was raised, risk, recommended action) from local analysis; optional AI answers about your alerts are in development (Milestone 7) |
+| **Assistant** | Explains the selected alert (why it was raised, risk, recommended action) from local analysis; optionally answers typed questions about your alerts with AI. Every answer is labelled AI, Template or Out of scope |
 | **Kill Switch** | Emergency stop mechanism to instantly halt all processing |
 | **Modular & Extensible** | Plugin-ready architecture designed for adding new ML models (Autoencoder, Transformer, etc.) |
 | **Cross-Platform** | Python + Qt code runs on Windows, macOS and Linux; developed and tested on Windows 11. Live system-log monitoring is Windows-only and needs administrator rights |
@@ -266,9 +266,9 @@ The application opens with a **splash screen** → **main window** containing:
 | **Dashboard** | Threat level, alert counts per priority, the live **Pipeline** graph (each batch's path through ingest, text ML, brute-force rules, routing, the ML stages, alerts and storage, with replay of the last 20 runs) and the most recent alerts. **Upload logs** starts an analysis. |
 | **Alerts** | Search and filter by priority and triage status, page through all alerts, set triage status (New, In progress, Resolved, False positive), export to CSV/JSON, right-click an IP (investigate, copy, filter, show logs), **Investigate** an alert's source IP. |
 | **Investigation** | Full detail of one alert: scores, IPs, reasoning, suggested action, analyst feedback (accept, reject, reclassify). |
-| **Assistant** | Explanations of the selected alert: why it was raised, explanation, recommended action, risk. |
+| **Assistant** | Quick buttons explain the selected alert (why it was raised, explanation, recommended action, risk) from local analysis. Typed questions are answered by AI when you turn it on (see below), otherwise from the same templates. |
 | **All Logs** | Every processed log line with search and a filter (all, alerts only, benign only); **Clear logs** (with confirmation). |
-| **Settings** | Theme (dark/light, colour-blind-safe severities, reduce motion), desktop notifications, system log ingestion, system status, threat-intelligence provider status. |
+| **Settings** | Theme (dark/light, colour-blind-safe severities, reduce motion), desktop notifications, Assistant AI switch, system log ingestion, system status, threat-intelligence provider status. |
 
 The header chips show pipeline, ingestion, enrichment, kill switch, model integrity, providers and drift status at a glance. An investigation opens a side drawer with the live investigation-steps graph and, when it finishes, the threat report.
 
@@ -281,6 +281,8 @@ Detection never needs the internet. Investigations of an IP do, and stay off unt
 3. On the Alerts page, double-click an alert or press **Investigate**. Settings → *Threat intelligence providers* shows which providers are configured and reachable.
 
 Only the investigated IP (and, for the AI report, the lookup results) leave the machine. WHOIS and geo-IP need no key; providers without a key are skipped.
+
+**Assistant AI answers** need one more opt-in: Settings → Assistant → *Use online AI for typed questions*. Then a typed question is sent to the same AI provider together with the selected alert, up to 5 related log lines (400 characters each), alert totals and your last 3 questions; log text is marked as untrusted data, and questions not about your alerts are refused. Quick buttons never go online, and if the AI is off, slow (45 s limit) or fails, you get the template answer with the reason.
 
 ### File Upload
 

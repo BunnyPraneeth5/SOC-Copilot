@@ -203,11 +203,13 @@ On Windows the app asks for administrator rights so it can read the Windows even
 | **Dashboard** | See the threat level and alert counts, watch each batch move through the live **Pipeline** graph (replay the last 20 runs with the play button), and press **Upload logs** to analyse a file (CSV, JSON/JSONL, syslog/text, EVTX). |
 | **Alerts** | Search and filter, set triage status (New, In progress, Resolved, False positive), export to CSV/JSON, right-click an IP for actions, and **Investigate** an alert's source IP. |
 | **Investigation** | Read one alert in full and give feedback (accept, reject, reclassify), which is stored for retraining. |
-| **Assistant** | Ask why an alert was raised, for an explanation, the recommended action or the risk. |
+| **Assistant** | Ask why an alert was raised, for an explanation, the recommended action or the risk (quick buttons, always local). Type your own questions; with the AI switched on they are answered by AI, labelled **AI**, **Template** or **Out of scope**. |
 | **All Logs** | Search every processed log line; filter all / alerts only / benign only; clear logs. |
 | **Settings** | Theme and accessibility, desktop notifications, system log ingestion, system and provider status. |
 
 **Online investigations (optional).** To look up an IP with AbuseIPDB, VirusTotal, Shodan, WHOIS and geo-IP and get an AI-written report: copy `.env.example` to `.env`, add your API keys, set `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT=true` and restart. Then double-click an alert or press **Investigate**; the report opens in a side drawer with a live graph of the investigation steps. Only the investigated IP and the lookup results leave your machine.
+
+**Assistant AI answers (optional).** With online investigations set up, turn on Settings → Assistant → *Use online AI for typed questions*. Your typed question is then sent to the AI provider with the selected alert, up to 5 related log lines, alert totals and your last 3 questions. While it thinks, the input is disabled; answers are labelled **AI** (check them before acting), **Template** (with the reason, e.g. the AI was off or did not answer within 45 seconds) or **Out of scope** (the question was not about your alerts). The quick buttons always stay on your machine.
 
 ### 5.2 Command-Line Analysis
 

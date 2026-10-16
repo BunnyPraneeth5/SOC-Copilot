@@ -9,7 +9,7 @@ Summary of the work since 0.2.0. Details, measurements and the reasons behind ea
 - AI threat reports from NVIDIA NIM or OpenRouter, with a fallback model chain (default `nvidia/nemotron-3-super-120b-a12b`, then `deepseek-ai/deepseek-v4.1-flash`) and clear messages for retired models.
 - Investigate from the Alerts page; the report opens in a side drawer with a live investigation-steps graph.
 - Provider status in Settings and the header chips.
-- Assistant groundwork (Milestone 7, in progress): bounded alert context, AI answer chain with template fallback, background answering, Settings switch "Use online AI for typed questions" (off by default).
+- Assistant AI answers (Milestone 7): typed questions about your alerts are answered by the report model chain with a bounded, injection-aware context; template fallback with the reason, off-topic refusal, read-only, answered in the background with a "Thinking…" state. Needs online enrichment plus Settings → "Use online AI for typed questions" (off by default).
 
 ### Desktop app
 - Central theme (dark/light, colour-blind-safe severities, reduce motion), Feather icons, shared components.
