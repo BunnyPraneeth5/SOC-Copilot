@@ -13,7 +13,7 @@ SOC Copilot is a desktop-based Security Information and Event Management (SIEM) 
 SOC Copilot is built for security analysts, incident responders, and network administrators who require a fast, low-overhead, secure detection platform on local workstations. It is typically deployed in single-user or small-team contexts on dedicated hardware (Windows/macOS/Linux) where shipping logs to a cloud provider is impossible due to regulatory or security policies.
 
 **What it can do today:**
-Today, SOC Copilot successfully ingests and parses multiple log formats (CSV, JSON/JSONL, Syslog, Windows EVTX) and extracts 78 CICIDS2017 network-flow features (see `data/models/feature_order.json`) across statistical, temporal, behavioral, and network dimensions. It runs this data through an offline ML ensemble—using an Isolation Forest for unsupervised anomaly detection and a Random Forest (trained on CICIDS2017) for multi-class attack classification. It dedupes these findings, calculates risk scores using an Ensemble Coordinator, and presents prioritized, explainable alerts via a PyQt6 desktop GUI. It also has a working Multi-Agent Cyber-investigation Pipeline (MCP) for enriching threat intelligence, which degrades gracefully to local-only reports when online enrichment is disabled.
+Today, SOC Copilot successfully ingests and parses multiple log formats (CSV, JSON/JSONL, Syslog, Windows EVTX) and extracts 78 CICIDS2017 network-flow features (see `data/models/feature_order.json`) across statistical, temporal, behavioral, and network dimensions. It runs this data through an offline ML ensemble—using an Isolation Forest for unsupervised anomaly detection and a Random Forest (trained on CICIDS2017) for multi-class attack classification. It dedupes these findings, calculates risk scores using an Ensemble Coordinator, and presents prioritized, explainable alerts via a PySide6 (Qt for Python) desktop GUI. It also has a working Multi-Agent Cyber-investigation Pipeline (MCP) for enriching threat intelligence, which degrades gracefully to local-only reports when online enrichment is disabled.
 
 Note on feature coverage: the network-flow Isolation Forest and Random Forest only see meaningful input for CICIDS-style flow records. Text and system logs are mainly handled by rule-based detection and the text-log classifier (trained via `python scripts/train_text_log_model.py`). Records without timestamps are dropped by preprocessing before they reach the ML stage.
 
@@ -33,7 +33,7 @@ src/soc_copilot/
 ├── phase4/                # Application orchestration layer
 │   ├── controller/        # AppController for bridging ML pipeline, logs, and state
 │   ├── ingestion/         # Log watching, buffers, and system readers
-│   └── ui/                # PyQt6 GUI: Dashboard, Alerts, Config panels, controller bridge
+│   └── ui/                # PySide6 GUI: Dashboard, Alerts, Config panels, controller bridge
 └── cli.py                 # Command Line Interface
 ```
 
@@ -44,7 +44,7 @@ src/soc_copilot/
 - **`models/`**: Houses the detection engine. `inference/` manages loading serialized `joblib` models safely, while `ensemble/coordinator.py` merges the anomaly scores and classification confidences to determine final risk severity.
 - **`mcp/`**: Contains the 4-agent investigatory pipeline (`ReconAgent`, `ReputationAgent`, `ShodanAgent`, `ReportAgent`) orchestrated by `MCPOrchestrator`. It exists to automate the manual threat intel gathering process analysts typically perform.
 - **`phase4/controller/`**: Acts as the central nervous system. The `AppController` pulls data from the ingestion layer, pushes it to the models, and stores results, decoupling the heavy lifting from the UI thread.
-- **`phase4/ui/`**: The desktop presentation layer built in PyQt6. It leverages a `ControllerBridge` via `QThread` to interact with the backend, ensuring the interface remains highly responsive during intense log processing.
+- **`phase4/ui/`**: The desktop presentation layer, built with PySide6 (Qt for Python; it replaced PyQt6 in Oct 2026, see Resolved Technical Debt item 15). Uploads are analysed on a `QThread` and investigations / Assistant questions on `QThreadPool` workers; the `ControllerBridge` relays results as Qt signals, so the interface stays responsive during heavy processing.
 
 #### Request Flow (UI to Result)
 
@@ -54,7 +54,7 @@ When a user interacts with the system (e.g., uploading a log file or clicking an
 sequenceDiagram
     autonumber
     actor Analyst
-    participant GUI as PyQt6 UI
+    participant GUI as PySide6 UI
     participant Bridge as ControllerBridge (QThread)
     participant Controller as AppController
     participant Model as ML Engine (IF + RF)
@@ -96,7 +96,7 @@ flowchart TD
     G --> |Risk Score > Threshold| H[Alert Generator]
     H --> I[Deduplication Window]
     I --> J[ResultStore: SQLite results.db, 1000 results, alert-free evicted first]
-    J --> K[PyQt6 Dashboard]
+    J --> K[PySide6 Dashboard]
 ```
 
 - **Why it is built this way:** The bifurcated ML approach (Isolation Forest alongside Random Forest) ensures the system can detect zero-day anomalies (via IF) while retaining high-precision categorization for known threats like DDoS or BruteForce (via RF). Deduplication occurs post-generation to prevent alert storms and analyst fatigue. Results (logs, alerts and their triage status) are persisted by `ResultStore` (`src/soc_copilot/phase4/controller/result_store.py`) to `data/alerts/results.db`, keeping 1000 results (when full, the oldest alert-free results go first, so alerts and their triage outlive routine system-log batches), with an in-memory fallback if the database is unavailable. Governance, drift and feedback data live in their own SQLite stores.
@@ -158,10 +158,11 @@ Threat intelligence APIs are called in the `mcp` layer. `ReputationAgent` hits V
 - **Model chain:** primary `NVIDIA_NIM_MODEL` (default `nvidia/nemotron-3-super-120b-a12b`), then `NVIDIA_NIM_FALLBACK_MODEL` (default `deepseek-ai/deepseek-v4.1-flash`, same key; empty disables it), then optionally `REPORT_LLM_FALLBACK_PROVIDER` (never automatic: it sends alert data to a second company). An HTTP error, a timeout or an answer the evidence checks reject moves to the next model; 30 s per model, 65 s for the chain. The report records the model used.
 - **Known limitations:** `src/soc_copilot/mcp/report_agent.py` — High latency on the free tiers (the benchmark default took 15–18 s; others 23–77 s or not at all). Hosted models get retired (`meta/llama-3.1-8b-instruct` returned HTTP 410 in Oct 2026); a 410 now says so and names the variable to change.
 
-#### PyQt6 GUI
+#### Desktop GUI (PySide6)
 
 - **What it does:** Provides the desktop application: Dashboard (with the live Pipeline graph), Alerts (paginated, filterable, exportable, with triage status), Investigation details, investigation report side drawer (with the investigation steps graph), Assistant, All Logs (with Clear logs) and Settings, plus header status chips and system-tray notifications.
-- **Why it was built this way:** To meet the strict "offline desktop-first" requirement. PyQt6 is robust, cross-platform, and allows for complex table rendering required for log analysis.
+- **Why it was built this way:** To meet the strict "offline desktop-first" requirement. Qt widgets are robust, cross-platform, and handle the complex tables log analysis needs. The binding is PySide6 (The Qt Company's official one); it replaced PyQt6 because Windows Smart App Control blocks PyQt6's unsigned binaries (item 15).
+- **Threading rules:** the controller and `mcp/` have no Qt dependency; `ControllerBridge` turns their callbacks into `Signal`s. Each background job's signal carrier is parented to the bridge and released with `deleteLater()` on the UI thread (item 16). PySide6 logs an exception raised in a Qt callback and keeps running (PyQt6 aborted); `tests/conftest.py` fails the test where one surfaces.
 - **Inputs/Outputs:** Takes user clicks and file paths. Outputs rendered data tables and status, and sends requests to the ControllerBridge.
 - **Design system:** colours come only from theme tokens (`theme.py`, light/dark + colour-blind-safe), icons from `icons.py` (Feather, no emoji), and shared building blocks from `components.py` (page header, table badges, switches, settings cards). Hex-colour and emoji guard tests enforce this.
 - **Read-only bridge:** the UI cannot change analysis data. The only exceptions are narrow and audited: analyst feedback, triage status, and `clear_logs(confirmed=True)` after a confirmation dialog.
@@ -178,7 +179,7 @@ Threat intelligence APIs are called in the `mcp` layer. `ReputationAgent` hits V
 
 - **Air-Gapped Viability:** The core hybrid ML pipeline and GUI run completely isolated from the internet. This is a massive strength for deployments in classified or highly regulated environments.
 - **Explainability:** The system refuses to be a "black box." The `EnsembleCoordinator` breaks down exactly why an alert fired, providing contributing factors (e.g., "Risk boosted: severe threat with anomalous behavior") mapped to MITRE attack categories.
-- **Resilient Threading:** The `ControllerBridge` (utilizing QThread) effectively shields the PyQt6 GUI from freezing during heavy inference workloads or large file ingestion.
+- **Resilient Threading:** Background `QThread` / `QThreadPool` workers and the `ControllerBridge` shield the PySide6 GUI from freezing during heavy inference workloads or large file ingestion.
 
 ### 5. Resolved Technical Debt
 
@@ -258,6 +259,28 @@ Items 11–14 were found on 12/10/2026 running the app with administrator rights
    - **Where it lived:** `launch_ui.py`.
    - **The Fix:** Exporters and ingestion start only when the config enables them; otherwise the log says so.
 
+Items 15–18 were found on 16/10/2026, after the October Windows security update (KB5127648).
+
+15. **PyQt6 blocked by Windows Smart App Control**
+   - **The Problem:** Smart App Control (on in Windows 11) refused to load PyQt6's `QtWidgets.pyd` ("An Application Control policy has blocked this file"): the file is unsigned and lost its cloud reputation, so neither the app nor the test suite could start. Reinstalling restores the same unsigned file, and Smart App Control has no per-app exception.
+   - **Where it lived:** the `PyQt6` dependency (all of `phase4/ui/`, the tests, `launch_ui.py`, `soc_copilot.spec`).
+   - **The Fix:** Switched to `PySide6-Essentials` (Qt for Python by The Qt Company), whose 240 binaries are all signed; tested opening real windows with Smart App Control on. `pyqtSignal` → `Signal`, `pyqtProperty` → `Property`, `sip.isdeleted` → `shiboken6.isValid`. One test patched `QMenu.exec` on the class, which PySide6 ignores (a real menu opened and blocked); the IP menu is now built by `_build_ip_menu` and tested without showing it.
+
+16. **Random crash after an investigation or Assistant answer**
+   - **The Problem:** Each background job's signal carrier (`InvestigationSignals`, `AssistantSignals`, `ProviderCheckSignals`) had no Qt parent. Under PySide6 the worker thread could drop the last reference and delete it while the UI thread was still delivering its last signal: an access violation (`0xC0000005`), about one run in three in the suite.
+   - **Where it lived:** `phase4/ui/controller_bridge.py`.
+   - **The Fix:** Carriers are parented to the bridge and released with `deleteLater()` on the UI thread after their final signal (`ControllerBridge._release`). A stress script (150 investigate-and-destroy rounds) crashed on its first try before and survived 900 rounds after.
+
+17. **Old fields painted over the Investigation page**
+   - **The Problem:** `AlertDetailsPanel._clear_details` deleted only widgets placed directly in the page layout. Fields inside row layouts (scores, IPs, IDs, status row) stayed alive without a layout and showed through the next render, e.g. after every theme switch.
+   - **Where it lived:** `phase4/ui/alert_details.py`.
+   - **The Fix:** The clear walks nested layouts and deletes their widgets too (`_clear_layout`).
+
+18. **Warning flood and crash when closing the app**
+   - **The Problem:** On exit `launch_ui.py` stopped the system-log exporters but not the live collector, whose daemon threads kept analysing while Python shut down: hundreds of scikit-learn `delayed ... Parallel` warnings, then "Fatal Python error: could not acquire lock for <stderr> at interpreter shutdown".
+   - **Where it lived:** `launch_ui.py`.
+   - **The Fix:** `stop_background_work` stops the collector (waiting up to 3 s for the batch in progress) before the exporters, on `QApplication.aboutToQuit` and again as a no-op safety net in `finally`.
+
 ### 5a. Open Items / Known Gaps
 
 - **Alert storage limits:** Alerts and triage status persist to `data/alerts/results.db` (1000 results, in-memory fallback if the database is unavailable). When full, alert-free results are pruned first; only a store full of results with alerts drops its oldest alerts.
@@ -268,6 +291,7 @@ Items 11–14 were found on 12/10/2026 running the app with administrator rights
 - **Explainer is CLI-only:** Phase 2 feedback, drift monitoring, and Phase 3 audit logging are wired into the UI (analyst feedback on alert details, drift indicator + audit persistence via `AppController`); only the explainer remains CLI-only.
 - **UI domain investigations:** The orchestrator supports domains, but the alerts-table double-click only reads the source-IP column.
 - **Remaining benign false alerts:** On the held-out CICIDS2017 test split 481 of 454,620 benign flows (0.11%) still alert: 273 low-to-mid confidence Malware predictions above the 60% floor, 184 BruteForce and 24 DDoS. The source is training with `class_weight="balanced"` (Malware has ~1,600 training rows against ~1.8M benign); softer class weights and a retrain are the next option if this is too noisy on real traffic.
+- **Slow single-process test runs:** Many UI tests leave widgets alive (about 6,000 by the theme tests, mostly from the Milestone 6 graph tests), and every theme switch restyles them all, so one `pytest tests/` process takes 15–50 minutes instead of ~3. Running the suite in a few fresh processes avoids it; the real fix is making those tests destroy their windows.
 - **Drift baseline after calibration:** Drift history recorded before anomaly calibration uses the old score scale, so the drift indicator can report drift until newer inferences replace the baseline window.
 
 ---
@@ -321,6 +345,8 @@ Milestones 1–5, 5b, 6a and 6b are done. Milestone 7 (Assistant ↔ LLM) is nex
 
 #### Milestone 4: PyQt6 UI Binding — ✅ Done
 
+> The UI now uses PySide6 (Oct 2026, Resolved Technical Debt item 15); milestones 4–6 below describe the work as it was done on PyQt6.
+
 - **Goal:** Bind the orchestrator to the GUI so that double-clicking an IP in the `AlertsView` triggers the investigation asynchronously. Implemented: double-click on an alerts-table row calls `ControllerBridge.investigate_target`, which runs the orchestrator on a `QRunnable` inside the `QThreadPool`, then emits a `reportReady` signal that is shown in the investigation report side drawer (UX-4).
 - **Why it matters:** This is the actual user feature—connecting the backend pipeline to analyst interactions.
 - **Files affected:** `src/soc_copilot/phase4/ui/alerts_view.py`, `src/soc_copilot/phase4/ui/controller_bridge.py`.
@@ -338,7 +364,7 @@ Milestones 1–5, 5b, 6a and 6b are done. Milestone 7 (Assistant ↔ LLM) is nex
 - **Estimated complexity:** Medium
 - **Dependencies:** Milestone 3.
 - **Acceptance criteria:**
-  - PyQt6 settings panel renders a provider card per service showing one of: `Configured`, `Missing key`, or `Offline`.
+  - The settings panel renders a provider card per service showing one of: `Configured`, `Missing key`, or `Offline`.
   - `check_provider_status()` performs a lightweight ping/auth check per provider and caches the result briefly.
   - Orchestrator reads live provider status at dispatch time; any provider that is down or unkeyed marks its corresponding agent as `Disabled` and the pipeline continues in local-only/offline mode.
 - **Risks:** Ping checks adding latency to startup; mitigate by running checks lazily on first use and caching aggressively.
@@ -385,7 +411,7 @@ Embed an animated, real-time pipeline graph in the dashboard so analysts can see
 - **Acceptance criteria:**
   - `PipelineGraphWidget(QGraphicsView)` is embedded in the dashboard; stage nodes are joined by curved `QPainterPath` edges (n8n-style); all colours come from theme tokens and follow theme changes.
   - One node per stage the controller actually runs.
-  - The controller exposes stage listeners (`add_stage_listener` / `remove_stage_listener`) and has no Qt dependency; `ControllerBridge` relays them as a `pipelineStageUpdated` `pyqtSignal`, as UX-3 does for results.
+  - The controller exposes stage listeners (`add_stage_listener` / `remove_stage_listener`) and has no Qt dependency; `ControllerBridge` relays them as a `pipelineStageUpdated` signal, as UX-3 does for results.
   - Node status (idle / active / done / skipped / failed) changes colour with a short animation; with Reduce motion on, changes are instant.
 - **Risks:** Batches can finish in milliseconds; give each stage a minimum visible time and skip stale runs when events back up.
 - **Status:** Done —
@@ -442,7 +468,7 @@ Embed an animated, real-time pipeline graph in the dashboard so analysts can see
 | Risk | Current State | What breaks if ignored | Recommended Mitigation |
 |------|---------------|------------------------|------------------------|
 | **API Rate Limiting** | ReconAgent relies on free `ipwho.is` which heavily rate limits. | Agent returns `PARTIAL` errors constantly; analysts lose GeoIP context. | Strictly enforce the 6-hour `diskcache` in the Orchestrator. Provide config options to use paid GeoIP databases if necessary. |
-| **GUI Deadlocks** | Async API calls are bound to the PyQt6 interface via `QThreadPool`/`QRunnable` workers and `reportReady` signals. | If asyncio loops were run directly on the main UI thread, the application would freeze for up to 30 seconds during report generation. | Keep executing the orchestrator entirely off the main thread, communicating back strictly via `pyqtSignal`. |
+| **GUI Deadlocks** | Async API calls are bound to the PySide6 interface via `QThreadPool`/`QRunnable` workers and `reportReady` signals. | If asyncio loops were run directly on the main UI thread, the application would freeze for up to 30 seconds during report generation. | Keep executing the orchestrator entirely off the main thread, communicating back strictly via Qt `Signal`s from bridge-owned carriers (item 16). |
 | **LLM Latency** | Free-tier LLM calls take 15–77 s depending on the model. The data agents time out after 10 s; the report model chain has 30 s per model and 65 s in total (`mcp/report_agent.py`). | A slow or retired model yields a partial report without the AI summary. | Fast benchmarked default plus an NVIDIA fallback model; the drawer's investigation steps show progress (Milestone 6b). |
 
 ### 9. Final Recommendations
