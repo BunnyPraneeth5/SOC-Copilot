@@ -81,6 +81,7 @@ def _fail_on_unhandled_qt_exceptions():
         errors = "\n".join(_qt_callback_errors)
         _qt_callback_errors.clear()
         pytest.fail(
-            "Unhandled exception in a Qt callback (aborts the real app; may "
-            "come from an earlier test's timer):\n" + errors
+            "Unhandled exception in a Qt callback (the real app only logs it "
+            "and the action silently fails; may come from an earlier test's "
+            "timer):\n" + errors
         )
