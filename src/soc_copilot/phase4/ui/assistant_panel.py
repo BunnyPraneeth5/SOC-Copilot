@@ -477,9 +477,12 @@ class AssistantPanel(QWidget):
     @staticmethod
     def _format(text: str) -> str:
         """Escape first (HTML in user text or alert data is shown
-        literally), then render only ``**bold**`` markup and line breaks."""
+        literally), then render only ``**bold**``, ``*italic*`` and line
+        breaks. Italic needs the asterisks against the words, so "* item"
+        bullets and "2 * 3" stay as typed."""
         text = html.escape(text, quote=False)
         text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text, flags=re.S)
+        text = re.sub(r"(?<![*\w])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![*\w])", r"<i>\1</i>", text)
         return text.replace("\n", "<br>")
 
     def _add_message(self, role: str, text: str, *, label: str = "",

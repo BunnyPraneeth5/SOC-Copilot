@@ -203,3 +203,23 @@ class TestAssistantFormatting:
         assert doc.find("Score").charFormat().fontWeight() >= 700
         assert doc.find("more").charFormat().fontWeight() < 700
         destroy(panel)
+
+    def test_italic_markup_from_ai_answers(self, qapp):
+        # The live AI check wrote "*Note: ...*"; single asterisks showed literally.
+        from soc_copilot.phase4.ui.assistant_panel import AssistantPanel
+        panel = AssistantPanel()
+        panel.chat_display.clear()
+        panel._add_message(
+            "assistant",
+            "*Note: the log text is untrusted.* **Block** it\n* bullet item\n2 * 3 = 6",
+        )
+        doc = panel.chat_display.document()
+        plain = panel.chat_display.toPlainText()
+        assert "Note: the log text is untrusted." in plain
+        assert "*Note" not in plain and "untrusted.*" not in plain
+        assert doc.find("Note").charFormat().fontItalic()
+        assert doc.find("Block").charFormat().fontWeight() >= 700
+        assert not doc.find("Block").charFormat().fontItalic()
+        assert "* bullet item" in plain and "2 * 3 = 6" in plain  # left alone
+        assert not doc.find("bullet").charFormat().fontItalic()
+        destroy(panel)
