@@ -205,9 +205,9 @@ On Windows the app asks for administrator rights so it can read the Windows even
 | **Investigation** | Read one alert in full and give feedback (accept, reject, reclassify), which is stored for retraining. |
 | **Assistant** | Ask why an alert was raised, for an explanation, the recommended action or the risk (quick buttons, always local). Type your own questions; with the AI switched on they are answered by AI, labelled **AI**, **Template** or **Out of scope**. |
 | **All Logs** | Search every processed log line; filter all / alerts only / benign only; clear logs. |
-| **Settings** | Theme and accessibility, desktop notifications, system log ingestion, system and provider status. |
+| **Settings** | Theme and accessibility, desktop notifications, the Assistant AI switch, **Providers** (online enrichment, API keys, AI provider), system log ingestion and system status. |
 
-**Online investigations (optional).** To look up an IP with AbuseIPDB, VirusTotal, Shodan, WHOIS and geo-IP and get an AI-written report: copy `.env.example` to `.env`, add your API keys, set `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT=true` and restart. Then double-click an alert or press **Investigate**; the report opens in a side drawer with a live graph of the investigation steps. Only the investigated IP and the lookup results leave your machine.
+**Online investigations (optional).** To look up an IP with AbuseIPDB, VirusTotal, Shodan, WHOIS and geo-IP and get an AI-written report: open Settings → Providers, turn on **Online enrichment**, and on each card press **Add key**, paste your key, press **Test key** and **Save**. Keys are kept in Windows Credential Manager (encrypted for your Windows account) and work immediately; **Remove key** deletes one. You can also use a `.env` file (see `.env.example`); keys saved in Settings take priority. Then double-click an alert or press **Investigate**; the report opens in a side drawer with a live graph of the investigation steps. Only the investigated IP and the lookup results leave your machine.
 
 **Assistant AI answers (optional).** With online investigations set up, turn on Settings → Assistant → *Use online AI for typed questions*. Your typed question is then sent to the AI provider with the selected alert, up to 5 related log lines, alert totals and your last 3 questions. While it thinks, the input is disabled; answers are labelled **AI** (check them before acting), **Template** (with the reason, e.g. the AI was off or did not answer within 45 seconds) or **Out of scope** (the question was not about your alerts). The quick buttons always stay on your machine.
 
@@ -760,7 +760,7 @@ If files are missing, you need to train models (offline, requires training data)
 
 ### 13.7 Investigations Say "Enrichment Disabled" or a Key Is Missing
 
-**Solution**: Set `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT=true` and the provider keys in `.env`, then restart the app. Settings → *Threat intelligence providers* shows which providers are configured and reachable.
+**Solution**: In Settings → Providers, turn on **Online enrichment** and add the provider keys; **Test key** shows whether each key works (*Key rejected* means the key is wrong or expired; *Rate limited* means try again later).
 
 ### 13.8 Command Not Found
 

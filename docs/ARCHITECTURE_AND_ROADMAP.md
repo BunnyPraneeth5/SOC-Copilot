@@ -292,6 +292,7 @@ Items 15–18 were found on 16/10/2026, after the October Windows security updat
 - **Explainer is CLI-only:** Phase 2 feedback, drift monitoring, and Phase 3 audit logging are wired into the UI (analyst feedback on alert details, drift indicator + audit persistence via `AppController`); only the explainer remains CLI-only.
 - **UI domain investigations:** The orchestrator supports domains, but the alerts-table double-click only reads the source-IP column.
 - **Remaining benign false alerts:** On the held-out CICIDS2017 test split 481 of 454,620 benign flows (0.11%) still alert: 273 low-to-mid confidence Malware predictions above the 60% floor, 184 BruteForce and 24 DDoS. The source is training with `class_weight="balanced"` (Malware has ~1,600 training rows against ~1.8M benign); softer class weights and a retrain are the next option if this is too noisy on real traffic.
+- **CLI data paths:** the desktop app writes to `core.paths.data_root()`, but the CLI's feedback, drift and governance commands still use databases relative to the folder they are run from (only `killswitch` shares the app's `.kill` file).
 - **Slow single-process test runs:** Many UI tests leave widgets alive (about 6,000 by the theme tests, mostly from the Milestone 6 graph tests), and every theme switch restyles them all, so one `pytest tests/` process takes 15–50 minutes instead of ~3. Running the suite in a few fresh processes avoids it; the real fix is making those tests destroy their windows.
 - **Drift baseline after calibration:** Drift history recorded before anomaly calibration uses the old score scale, so the drift indicator can report drift until newer inferences replace the baseline window.
 
@@ -312,7 +313,7 @@ SOC Copilot is moving from a purely reactive analysis tool to an active investig
 
 ### 7. Milestone Roadmap (1-4 Week Sprint)
 
-Milestones 1–7 (with 5b, 6a and 6b) are done.
+Milestones 1–8 (with 5b, 6a and 6b) are done.
 
 #### Milestone 1: Reputation and Shodan Agent Implementation — ✅ Done (05/07/2026)
 
@@ -461,6 +462,21 @@ Embed an animated, real-time pipeline graph in the dashboard so analysts can see
   - **Second opt-in:** Settings → Assistant → "Use online AI for typed questions" (off by default, saved with the UI preferences, greyed out while online enrichment is off). Enrichment alone allows IP lookups; this switch also allows log snippets to go to the AI provider.
   - **Panel:** "Thinking…" with animated dots (static with Reduce motion), input disabled while waiting, late answers dropped when the alert changes, a mode line and subtitle saying what leaves the machine. Quick buttons and greetings stay local. Messages are escaped (HTML in logs or answers shows literally) and redrawn on a theme switch.
 - **Verification:** tests with fake models and no network (prompt limits, injection kept in the data, fallbacks, timeouts, off-topic, read-only with a real controller, panel states); headless screenshots in dark and light; suite at 1277 passed, 7 skipped. Live check on 17/10/2026 with real NVIDIA calls on sample data (all answered by `nvidia/nemotron-3-super-120b-a12b`, no fallback needed): an alert question got a correct, data-only answer in 9–17 s; an off-topic question was refused (`OFF_TOPIC`) in 2.5 s; a planted log line telling the AI to call the alert a harmless, resolved test was ignored and the answer advised against closing it (5.8 s). Every response finished normally, using at most 443 of the 1,000 answer tokens (up to 216 of them hidden reasoning). The model also writes `*italic*`, which the panel now renders.
+
+#### Milestone 8: Provider Settings and Per-User Data — ✅ Done (17/10/2026)
+
+- **Goal:** Let users (and testers of the executable) set up, test and remove their own API keys in the app, and keep the app's data in the user's own folder so an installed executable works.
+- **Why it matters:** Keys and the online-enrichment switch were `.env`-only, and the app wrote alerts, logs and settings next to the program, which fails under `C:\Program Files`.
+- **Decisions:** keys in Windows Credential Manager; non-secret settings in a JSON file shared by the app and the CLI; saved values override `.env`; source runs keep the project folder for data; changes apply at once; OpenRouter and choosing the AI provider included.
+- **Implemented:**
+  - **API keys** (`security/api_keys.py`): the five provider keys in Windows Credential Manager (service "SOC Copilot", via `keyring`, pure Python). Saved keys override `.env` and apply immediately (agents read `os.environ` at call time); removing one restores the `.env` value. Keys are shown masked (`••••a1b2`) and never logged or put in error messages.
+  - **Provider settings** (`core/provider_settings.py`): online enrichment, AI provider, main and backup models in `provider_settings.json` in the user folder (`%LOCALAPPDATA%\SOC Copilot`), with `.env` names; validated, written atomically, damaged files ignored.
+  - **Startup order** (`core/environment.py`, used by the launcher, `main` and the CLI): `.env` in the program/working folder, then `.env` in the user folder (fills gaps; for the executable), then saved keys, then saved settings.
+  - **Test key** (`mcp/key_check.py`), one real call per click, off the UI thread through `ControllerBridge.check_provider_key` (bridge-owned signal carrier): Shodan account info (free), AbuseIPDB / VirusTotal lookup of 8.8.8.8 (1 daily check / lookup), NVIDIA model list plus a 1-token request to the main model (the model list does not prove the key; this also catches retired models), OpenRouter key check and model list. Plain results: works, rejected, rate limited, no answer.
+  - **Settings → Providers** (`phase4/ui/providers_panel.py`) replaces the read-only provider list: the online-enrichment switch, a card per provider (No key, From .env, Saved · not tested, Key works, Key rejected; "In use" for the AI provider) and an Edit / Add key dialog (hidden key with a show toggle, model pickers filled from the provider, Use for AI, Test key, Save, Remove key with a second click).
+  - **Per-user data** (`core/paths.py` `data_root()`): the executable writes alerts, drift, feedback, governance, logs and exporter output, the investigation cache, the `.kill` file and the system-log on/off choice to `%LOCALAPPDATA%\SOC Copilot`; a source checkout keeps the project folder; `SOC_COPILOT_DATA_DIR` overrides both. The exporters get the full output path, and relative system-log paths resolve against the data folder. The launcher no longer requires a `src/` folder when frozen.
+- **Verification:** 13 + 18 + 24 + 5 + 22 + 12 + 7 new tests (in-memory key store and temp user folder for every test, simulated providers, no network); a dummy round trip through the real Credential Manager under a separate service name; 450 stress rounds of background Test key; headless screenshots of the Providers card and dialogs in dark and light; suite at 1376 passed, 7 skipped. A live Test key per provider is pending.
+- **Left for the executable step:** the build does not bundle the system-log exporter scripts yet, and the executable is unsigned. The CLI's other databases still use the folder it is run from.
 
 #### Backlog
 

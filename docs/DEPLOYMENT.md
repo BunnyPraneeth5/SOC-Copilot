@@ -114,8 +114,9 @@ The build bundles Python, PySide6, the ML libraries, `config/`, `assets/` and th
 ### Current limitations of the executable
 
 - **Unsigned:** Windows SmartScreen shows "Windows protected your PC" (More info → Run anyway). On PCs with **Smart App Control** on, an unsigned exe can be blocked with no override; only code signing fixes that.
-- **API keys:** the app reads `.env` next to its bundled code (the `_internal` folder), so testers who want online investigations must place a `.env` there. A Settings page for entering keys (stored in Windows Credential Manager) is planned.
-- **Data location:** alerts, logs, feedback and drift data are written next to the program, which fails or needs administrator rights under `C:\Program Files`. Install to a user folder for now; moving data to `%LOCALAPPDATA%\SOC Copilot` is planned.
+- **Live Windows-log collection:** the build does not bundle the exporter scripts (`scripts/exporters/`) yet, so the executable analyses uploaded files only.
+
+**Keys and data in the executable.** Testers add their own API keys in Settings → Providers (stored in Windows Credential Manager) or in `%LOCALAPPDATA%\SOC Copilot\.env`. The executable writes its alerts, logs, feedback, drift and governance data, the investigation cache and its settings to `%LOCALAPPDATA%\SOC Copilot`, so it also works when installed under `C:\Program Files`.
 - **Licences:** PySide6 is LGPL-licensed; keep the bundled Qt libraries as separate files (the folder build does) and include its licence notice when distributing.
 
 ### Requirements for Target Machine
@@ -182,6 +183,9 @@ Key variables:
 | `REPORT_LLM_FALLBACK_PROVIDER` | unset | Optional last-resort provider (sends alert data there too) |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | — | OpenRouter key and model, when `REPORT_LLM_PROVIDER=openrouter` or as the fallback provider |
 | `SOC_COPILOT_THEME` | `dark` | Initial UI theme (`dark` or `light`) |
+| `SOC_COPILOT_DATA_DIR` | unset | Folder for everything the app writes (default: the project folder from source, `%LOCALAPPDATA%\SOC Copilot` for the executable) |
+
+Keys, the online-enrichment switch, the AI provider and its models can also be set in **Settings → Providers**; those values are saved in Windows Credential Manager (keys) and `%LOCALAPPDATA%\SOC Copilot\provider_settings.json`, and override `.env`. The app reads `.env` from the program/working folder first, then from `%LOCALAPPDATA%\SOC Copilot\.env`.
 
 System log ingestion is configured in `config/ingestion/system_logs.yaml` (`enabled`, `export_interval`), not in `.env`.
 

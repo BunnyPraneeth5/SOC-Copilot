@@ -268,7 +268,7 @@ The application opens with a **splash screen** → **main window** containing:
 | **Investigation** | Full detail of one alert: scores, IPs, reasoning, suggested action, analyst feedback (accept, reject, reclassify). |
 | **Assistant** | Quick buttons explain the selected alert (why it was raised, explanation, recommended action, risk) from local analysis. Typed questions are answered by AI when you turn it on (see below), otherwise from the same templates. |
 | **All Logs** | Every processed log line with search and a filter (all, alerts only, benign only); **Clear logs** (with confirmation). |
-| **Settings** | Theme (dark/light, colour-blind-safe severities, reduce motion), desktop notifications, Assistant AI switch, system log ingestion, system status, threat-intelligence provider status. |
+| **Settings** | Theme (dark/light, colour-blind-safe severities, reduce motion), desktop notifications, Assistant AI switch, **Providers** (online-enrichment switch, API keys with Test key, AI provider and models), system log ingestion, system status. |
 
 The header chips show pipeline, ingestion, enrichment, kill switch, model integrity, providers and drift status at a glance. An investigation opens a side drawer with the live investigation-steps graph and, when it finishes, the threat report.
 
@@ -276,9 +276,11 @@ The header chips show pipeline, ingestion, enrichment, kill switch, model integr
 
 Detection never needs the internet. Investigations of an IP do, and stay off until you opt in:
 
-1. Copy `.env.example` to `.env` and add the keys you have (free accounts work, with daily limits; Shodan's free plan refuses some lookups): `ABUSEIPDB_API_KEY`, `VIRUSTOTAL_API_KEY`, `SHODAN_API_KEY`, and `NVIDIA_API_KEY` for the AI report (or `OPENROUTER_API_KEY` with `REPORT_LLM_PROVIDER=openrouter`).
-2. Set `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT=true` and restart the app.
-3. On the Alerts page, double-click an alert or press **Investigate**. Settings → *Threat intelligence providers* shows which providers are configured and reachable.
+1. Open **Settings → Providers** and turn on **Online enrichment**.
+2. On each provider card press **Add key**, paste your key and press **Test key**, then **Save** (free accounts work, with daily limits; Shodan's free plan refuses some lookups). Keys are stored in Windows Credential Manager, encrypted for your Windows account, and take effect immediately. NVIDIA NIM (or OpenRouter) writes the AI report; pick which one under its card.
+3. On the Alerts page, double-click an alert or press **Investigate**.
+
+Prefer a file? Put the same settings in `.env` (see `.env.example`) next to the program or in `%LOCALAPPDATA%\SOC Copilot\.env`; values saved in Settings take priority.
 
 Only the investigated IP (and, for the AI report, the lookup results) leave the machine. WHOIS and geo-IP need no key; providers without a key are skipped.
 
@@ -673,7 +675,7 @@ python -m pytest tests/unit/test_m7_assistant_bridge.py -v
 | **"Pipeline not loaded" error** | Run `python scripts/train_models.py` to generate model files |
 | **"DLL load failed ... An Application Control policy has blocked this file"** | Windows Smart App Control blocked an unsigned library. The app uses PySide6, whose libraries are signed; reinstall with `pip install -e .`. If another package is blocked, see the Smart App Control notes in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#troubleshooting) |
 | **PySide6 import error** | Install the dependencies: `pip install -e .` |
-| **Investigations show "enrichment disabled" or missing keys** | Set `SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT=true` and the API keys in `.env`, then restart; check Settings → *Threat intelligence providers* |
+| **Investigations show "enrichment disabled" or missing keys** | Turn on Online enrichment and add the keys in Settings → Providers; use **Test key** to see whether each key works |
 | **"No module named soc_copilot"** | Install the package: `pip install -e .` or set `PYTHONPATH=src` |
 | **0 records parsed from `.log` file** | The ML pipeline works with the full UI (file upload via dashboard). Use `python launch_ui.py` and upload logs through the GUI |
 | **Permission errors** | Ensure write access to `data/` and `logs/` directories |
@@ -723,7 +725,7 @@ pip install pyinstaller>=6.0.0
 python scripts/build_exe.py
 ```
 
-The app is built as `dist/SOC Copilot/SOC Copilot.exe`, with the trained models (`data/models/`) and `config/` bundled inside; train the models before building. Your `.env` and API keys are **not** included. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#3-standalone-executable-pyinstaller) for the current limitations of the executable (unsigned, keys and data stored next to the program).
+The app is built as `dist/SOC Copilot/SOC Copilot.exe`, with the trained models (`data/models/`) and `config/` bundled inside; train the models before building. Your `.env` and API keys are **not** included: testers add their own in Settings → Providers. The executable keeps its data in `%LOCALAPPDATA%\SOC Copilot`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#3-standalone-executable-pyinstaller) for its remaining limitations (unsigned; live Windows-log collection not bundled yet).
 
 ### Security Considerations
 - Run with **minimal required permissions** (least privilege)

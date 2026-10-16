@@ -11,6 +11,11 @@ Summary of the work since 0.2.0. Details, measurements and the reasons behind ea
 - Provider status in Settings and the header chips.
 - Assistant AI answers (Milestone 7): typed questions about your alerts are answered by the report model chain with a bounded, injection-aware context; template fallback with the reason, off-topic refusal, read-only, answered in the background with a "Thinking…" state. Needs online enrichment plus Settings → "Use online AI for typed questions" (off by default).
 
+### Provider settings and per-user data (Milestone 8)
+- Settings → Providers: online-enrichment switch, a card per provider, and a key dialog with Test key, model pickers and Remove key; changes apply without a restart.
+- API keys stored in Windows Credential Manager (masked on screen, never logged); provider settings in `%LOCALAPPDATA%\SOC Copilot\provider_settings.json`; both override `.env`.
+- The executable writes all its data to `%LOCALAPPDATA%\SOC Copilot` and reads a `.env` there; running from source keeps the project folder.
+
 ### Desktop app
 - Central theme (dark/light, colour-blind-safe severities, reduce motion), Feather icons, shared components.
 - Live Pipeline graph on the dashboard with packet animation and replay of the last 20 runs.
