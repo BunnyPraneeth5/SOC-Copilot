@@ -423,7 +423,7 @@ class MainWindow(QMainWindow):
         self.page_stack.addWidget(self.details_panel)
 
         # Page 3: Assistant
-        self.assistant_panel = AssistantPanel()
+        self.assistant_panel = AssistantPanel(self.bridge)
         self.page_stack.addWidget(self.assistant_panel)
 
         # Page 4: All Logs
