@@ -21,6 +21,7 @@ from soc_copilot.security.network import online_enrichment_enabled
 from ..config import ConfigManager
 from ..kill_switch import KillSwitch
 from .assistant_prefs import online_ai_preference, set_online_ai_preference
+from .providers_panel import ProvidersCard
 from .theme import ThemeManager, set_role, PAGE_MARGIN, PAGE_SPACING
 from .motion import crossfade_window
 from .components import PageHeader, SettingsCard, Switch, setting_row, text_button
@@ -130,10 +131,7 @@ class ConfigPanel(QWidget):
         self.kill_switch = KillSwitch(self.project_root)
 
         self._config_changed = False
-        self._provider_check_running = False
         self._init_ui()
-        if self.bridge is not None and hasattr(self.bridge, "providersChecked"):
-            self.bridge.providersChecked.connect(self._on_providers_checked)
         self._refresh_status()
 
     def _init_ui(self):
@@ -303,40 +301,11 @@ class ConfigPanel(QWidget):
         status_card.add(status_layout)
         layout.addWidget(status_card)
 
-        # ----- Threat intelligence providers --------------------------------
-        providers = SettingsCard(
-            "Threat intelligence providers",
-            "Online lookups that enrich investigations. They are used only "
-            "when online enrichment is enabled.",
-            "globe",
-        )
-        self._providers_group = providers
-        self._provider_indicators = {}
-        prov_grid = QGridLayout()
-        prov_grid.setHorizontalSpacing(32)
-        prov_grid.setVerticalSpacing(2)
-        for i, (key, label) in enumerate((
-            ("whois", "WHOIS / RDAP"),
-            ("geoip", "GeoIP (ipwho.is)"),
-            ("abuseipdb", "AbuseIPDB"),
-            ("virustotal", "VirusTotal"),
-            ("shodan", "Shodan"),
-            ("report_llm", "Report LLM"),
-        )):
-            indicator = StatusIndicator(label, "Unknown", _palette().text_muted)
-            self._provider_indicators[key] = indicator
-            prov_grid.addWidget(indicator, i // 2, i % 2)
-        providers.add(prov_grid)
-
-        check_row = QHBoxLayout()
-        self.check_providers_button = text_button(
-            "Check connectivity", "refresh", "secondary", "accent"
-        )
-        self.check_providers_button.clicked.connect(self._on_check_providers)
-        check_row.addWidget(self.check_providers_button)
-        check_row.addStretch()
-        providers.add(check_row)
-        layout.addWidget(providers)
+        # ----- Providers (Milestone 8) -----------------------------------
+        self.providers_card = ProvidersCard(self.bridge)
+        self.providers_card.changed.connect(self._on_providers_changed)
+        self._providers_group = self.providers_card
+        layout.addWidget(self.providers_card)
 
         layout.addStretch()
 
@@ -397,7 +366,7 @@ class ConfigPanel(QWidget):
         target = {
             "pipeline": self._status_card,
             "ingestion": self._status_card,
-            "enrichment": self.online_indicator,
+            "enrichment": self._providers_group,
             "kill_switch": self.kill_indicator,
             "integrity": self.integrity_indicator,
             "providers": self._providers_group,
@@ -465,8 +434,8 @@ class ConfigPanel(QWidget):
         self.assistant_ai_note.setText(
             "Off by default. Answers are labelled AI or Template."
             if enrichment else
-            "Requires online enrichment (SOC_COPILOT_ENABLE_ONLINE_ENRICHMENT "
-            "in .env). Until then the Assistant uses template answers."
+            "Requires online enrichment (Settings → Providers). Until then "
+            "the Assistant uses template answers."
         )
 
     def _refresh_status(self):
@@ -546,8 +515,8 @@ class ConfigPanel(QWidget):
             self.noise_indicator.update_status("0 suppressed", _palette().info)
             self.drift_indicator.update_status("Unavailable", _palette().text_muted)
 
-        # Threat-intelligence provider statuses
-        self._refresh_providers()
+        # Provider cards (keys, tests, enrichment switch)
+        self.providers_card.refresh()
 
     def _update_drift_indicator(self):
         """Update the model-drift indicator from the bridge."""
@@ -572,78 +541,10 @@ class ConfigPanel(QWidget):
         }.get(str(level).upper(), p.text_muted)
         self.drift_indicator.update_status(str(level).title(), color)
 
-    @staticmethod
-    def _provider_state_colors() -> dict:
-        p = _palette()
-        return {
-            "Configured": p.success,
-            "Available": p.success,
-            "Missing key": p.warning,
-            "Disabled": p.text_muted,
-            "Offline": p.danger,
-        }
-
-    def _refresh_providers(self):
-        """Populate provider indicators from local statuses (no network)."""
-        try:
-            if self.bridge is not None:
-                statuses = self.bridge.get_provider_statuses()
-            else:
-                from soc_copilot.mcp.provider_registry import get_provider_statuses
-                statuses = get_provider_statuses()
-        except Exception:
-            return
-        self._apply_provider_statuses(statuses)
-
-    def _apply_provider_statuses(self, statuses):
-        """Update indicators and the check button from a status list."""
-        any_usable = False
-        for status in statuses:
-            indicator = self._provider_indicators.get(status.key)
-            if indicator is None:
-                continue
-            state = status.state.value
-            text = state + (f" — {status.detail}" if status.detail else "")
-            color = self._provider_state_colors().get(state, _palette().text_muted)
-            indicator.update_status(text, color)
-            if status.usable:
-                any_usable = True
-
-        if not any_usable:
-            self.check_providers_button.setEnabled(False)
-            self.check_providers_button.setToolTip(
-                "Enable online enrichment to check providers"
-            )
-        elif not self._provider_check_running:
-            self.check_providers_button.setEnabled(True)
-            self.check_providers_button.setToolTip("")
-
-    def _on_check_providers(self):
-        """Run the connectivity probe off the UI thread."""
-        if self._provider_check_running:
-            return
-        self._provider_check_running = True
-        self.check_providers_button.setEnabled(False)
-        self.check_providers_button.setText(" Checking...")
-
-        if self.bridge is not None:
-            self.bridge.check_provider_connectivity()
-        else:
-            # No bridge: probe synchronously (tests / headless usage only).
-            import asyncio
-            from soc_copilot.mcp.provider_registry import check_connectivity
-            try:
-                self._on_providers_checked(asyncio.run(check_connectivity()))
-            except Exception:
-                self._on_providers_checked(None)
-
-    def _on_providers_checked(self, statuses):
-        """Apply probe results delivered from the worker thread."""
-        self._provider_check_running = False
-        self.check_providers_button.setText(" Check connectivity")
-        self.check_providers_button.setEnabled(True)
-        if statuses:
-            self._apply_provider_statuses(statuses)
+    def _on_providers_changed(self) -> None:
+        """A key or provider setting changed: update what depends on it."""
+        self._refresh_assistant_ai()
+        self._refresh_status()
 
     def refresh(self):
         """Public method to refresh status (called by timer)"""

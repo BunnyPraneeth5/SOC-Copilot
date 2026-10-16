@@ -254,46 +254,17 @@ def test_cli_providers_reads_dotenv(monkeypatch, capsys, tmp_path):
 # ---------------------------------------------------------------------------
 
 class TestConfigPanelProviders:
-    """ConfigPanel builds a StatusIndicator per provider."""
+    """Settings shows the Milestone 8 provider cards (tests in
+    test_m8_providers_panel.py); the old read-only list is gone."""
 
-    def _statuses(self, state: ProviderState, detail: str = ""):
-        return [
-            ProviderStatus("whois", "WHOIS (RDAP)", "ReconAgent", state, detail),
-            ProviderStatus("geoip", "GeoIP (ipwho.is)", "ReconAgent", state, detail),
-            ProviderStatus("abuseipdb", "AbuseIPDB", "ReputationAgent", state, detail),
-            ProviderStatus("virustotal", "VirusTotal", "ReputationAgent", state, detail),
-            ProviderStatus("shodan", "Shodan", "ShodanAgent", state, detail),
-            ProviderStatus("report_llm", "Report LLM", "ReportAgent", state, detail),
-        ]
-
-    def test_indicators_built_per_provider(self, qapp, tmp_path):
+    def test_settings_has_the_provider_cards(self, qapp, tmp_path):
         from soc_copilot.phase4.ui.config_panel import ConfigPanel
 
         bridge = Mock()
         bridge.get_stats.return_value = {}
-        bridge.get_provider_statuses.return_value = self._statuses(
-            ProviderState.CONFIGURED
-        )
-
         panel = ConfigPanel(bridge=bridge, project_root=tmp_path)
 
-        assert len(panel._provider_indicators) == 6
-        indicator = panel._provider_indicators["shodan"]
-        assert "Configured" in indicator.status_label.text()
-        assert panel.check_providers_button.isEnabled()
-
-    def test_button_disabled_when_all_disabled(self, qapp, tmp_path):
-        from soc_copilot.phase4.ui.config_panel import ConfigPanel
-
-        bridge = Mock()
-        bridge.get_stats.return_value = {}
-        bridge.get_provider_statuses.return_value = self._statuses(
-            ProviderState.DISABLED, "Enrichment disabled"
-        )
-
-        panel = ConfigPanel(bridge=bridge, project_root=tmp_path)
-
-        assert not panel.check_providers_button.isEnabled()
-        assert "online enrichment" in panel.check_providers_button.toolTip()
-        indicator = panel._provider_indicators["abuseipdb"]
-        assert "Disabled" in indicator.status_label.text()
+        assert set(panel.providers_card.cards) == {
+            "abuseipdb", "virustotal", "shodan", "whois_geoip", "nvidia_nim", "openrouter"}
+        assert panel._providers_group is panel.providers_card
+        assert not hasattr(panel, "check_providers_button")

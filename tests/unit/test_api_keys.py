@@ -55,6 +55,14 @@ def test_removal_without_dotenv_value_clears_the_variable():
     assert key_source("VIRUSTOTAL_API_KEY", env) is None
 
 
+def test_removed_key_is_never_left_in_use(memory_keyring):
+    # Saved key in the environment without a recorded .env value
+    memory_keyring.store[(SERVICE, "SHODAN_API_KEY")] = "saved-1234"
+    env = {"SHODAN_API_KEY": "saved-1234"}
+    assert remove_key("SHODAN_API_KEY", env) is True
+    assert "SHODAN_API_KEY" not in env
+
+
 def test_removing_an_unsaved_key_changes_nothing():
     env = {"ABUSEIPDB_API_KEY": "from-dotenv"}
     assert remove_key("ABUSEIPDB_API_KEY", env) is False

@@ -92,7 +92,8 @@ def remove_key(name: str, environ: MutableMapping[str, str] | None = None) -> bo
     Returns False when nothing was saved.
     """
     _check_name(name)
-    if get_saved_key(name) is None:
+    saved = get_saved_key(name)
+    if saved is None:
         return False
     env = os.environ if environ is None else environ
     try:
@@ -101,7 +102,13 @@ def remove_key(name: str, environ: MutableMapping[str, str] | None = None) -> bo
         raise SecretStoreError(
             f"Could not remove {name} from the credential store ({type(exc).__name__})."
         ) from None
-    original = _env_originals.pop(name, env.get(name))
+    if name in _env_originals:
+        original = _env_originals.pop(name)
+    else:
+        # Not recorded: keep a different value (e.g. from .env), but never
+        # the key that was just removed
+        current = env.get(name)
+        original = None if current == saved else current
     if original:
         env[name] = original
     else:
