@@ -14,11 +14,11 @@ sys.path.insert(0, str(project_root / "src"))
 sys.path.insert(0, str(project_root))
 
 
-def check_required_permissions(project_root: Path) -> bool:
-    """Check required directory permissions before startup"""
+def check_required_permissions(data_dir: Path) -> bool:
+    """Check write access to the data folder (core.paths.data_root) before startup"""
     required_dirs = [
-        project_root / "data",
-        project_root / "logs"
+        data_dir / "data",
+        data_dir / "logs"
     ]
     
     for dir_path in required_dirs:
@@ -97,24 +97,30 @@ def main():
     background = {"integration": None, "exporters": exporter_processes}
     
     try:
-        # Check if we're in the right directory
+        # Check if we're in the right directory (the executable bundles the
+        # package instead of a src/ folder)
         project_root = Path(__file__).parent
-        if not (project_root / "src" / "soc_copilot").exists():
+        from soc_copilot.core.paths import data_root, is_frozen
+        if not is_frozen() and not (project_root / "src" / "soc_copilot").exists():
             print("Error: SOC Copilot source code not found.")
             print(f"Expected: {project_root / 'src' / 'soc_copilot'}")
             print("Please run from the SOC Copilot project directory.")
             sys.exit(1)
         
+        # Everything the app writes: the project folder from source, the
+        # user's folder (%LOCALAPPDATA%\SOC Copilot) for the executable
+        data_dir = data_root()
+
         # Check kill switch
         from soc_copilot.phase4.kill_switch import KillSwitch
-        kill_switch = KillSwitch(project_root)
+        kill_switch = KillSwitch(data_dir)
         if kill_switch.is_active():
             print("Kill switch is active. Application disabled.")
             print(f"Remove {kill_switch.kill_file} to re-enable.")
             sys.exit(1)
         
         # Check required permissions
-        if not check_required_permissions(project_root):
+        if not check_required_permissions(data_dir):
             print("\nCannot start: Required permissions missing.")
             print("Run 'python setup_project.py' to fix permissions.")
             sys.exit(1)
@@ -124,10 +130,10 @@ def main():
         
         # If running as admin and enabled in config, start system log
         # exporters (nothing reads their output when ingestion is off)
-        system_logs_on = system_log_ingestion_enabled(project_root)
+        system_logs_on = system_log_ingestion_enabled(project_root, data_dir)
         if optional_perms.get("has_system_log_access"):
             if system_logs_on:
-                exporter_processes = start_system_log_exporters(project_root)
+                exporter_processes = start_system_log_exporters(project_root, data_dir)
                 background["exporters"] = exporter_processes
                 if exporter_processes:
                     print(f"Started {len(exporter_processes)} system log exporter(s).")
@@ -195,7 +201,7 @@ def main():
         drift_monitor = None
         try:
             from soc_copilot.phase2.drift.monitor import DriftMonitor
-            drift_monitor = DriftMonitor(project_root / "data" / "drift" / "drift.db")
+            drift_monitor = DriftMonitor(data_dir / "data" / "drift" / "drift.db")
             drift_monitor.initialize()
         except Exception as e:
             print(f"Warning: Drift monitor unavailable: {e}")
@@ -203,7 +209,7 @@ def main():
         feedback_store = None
         try:
             from soc_copilot.phase2.feedback.store import FeedbackStore
-            feedback_store = FeedbackStore(project_root / "data" / "feedback" / "feedback.db")
+            feedback_store = FeedbackStore(data_dir / "data" / "feedback" / "feedback.db")
             feedback_store.initialize()
         except Exception as e:
             print(f"Warning: Feedback store unavailable: {e}")
@@ -211,7 +217,7 @@ def main():
         audit_logger = None
         try:
             from soc_copilot.phase3.governance import AuditLogger
-            gov_dir = project_root / "data" / "governance"
+            gov_dir = data_dir / "data" / "governance"
             gov_dir.mkdir(parents=True, exist_ok=True)
             audit_logger = AuditLogger(str(gov_dir / "governance.db"))
         except Exception as e:
@@ -221,7 +227,7 @@ def main():
         controller = AppController(
             str(models_dir),
             killswitch_check=kill_switch.is_active,
-            results_db=project_root / "data" / "alerts" / "results.db",
+            results_db=data_dir / "data" / "alerts" / "results.db",
             drift_monitor=drift_monitor,
             feedback_store=feedback_store,
             audit_logger=audit_logger,
@@ -243,7 +249,7 @@ def main():
         if optional_perms.get("has_system_log_access"):
             if system_logs_on:
                 system_log_integration = start_system_log_ingestion(
-                    controller, kill_switch, project_root
+                    controller, kill_switch, project_root, data_dir
                 )
                 background["integration"] = system_log_integration
             else:
@@ -360,7 +366,7 @@ def request_admin_elevation():
         print("Continuing without system log access.")
 
 
-def start_system_log_exporters(project_root: Path) -> list:
+def start_system_log_exporters(project_root: Path, data_dir: Path | None = None) -> list:
     """Start PowerShell exporter scripts as hidden background processes.
     
     These export Windows Security and System event logs to files
@@ -375,8 +381,9 @@ def start_system_log_exporters(project_root: Path) -> list:
         ("System", project_root / "scripts" / "exporters" / "export_windows_system.ps1"),
     ]
     
-    # Ensure output directory exists
-    log_dir = project_root / "logs" / "system"
+    # Ensure output directory exists (in the data folder; the scripts are
+    # given the full path because their default is relative to the cwd)
+    log_dir = Path(data_dir or project_root) / "logs" / "system"
     log_dir.mkdir(parents=True, exist_ok=True)
     
     for name, script_path in exporters:
@@ -399,6 +406,7 @@ def start_system_log_exporters(project_root: Path) -> list:
                     "-ExecutionPolicy", "Bypass",
                     "-WindowStyle", "Hidden",
                     "-File", str(script_path),
+                    "-OutputFile", str(log_file),
                 ],
                 cwd=str(project_root),
                 stdout=subprocess.DEVNULL,
@@ -413,7 +421,14 @@ def start_system_log_exporters(project_root: Path) -> list:
     return processes
 
 
-def system_log_ingestion_enabled(project_root: Path) -> bool:
+def system_log_config_path(project_root: Path, data_dir: Path | None = None) -> Path:
+    """config/ingestion/system_logs.yaml in use: the user's saved copy in
+    the data folder if any, else the bundled default."""
+    from soc_copilot.phase4.config import ConfigManager
+    return ConfigManager(project_root, data_dir).effective_config_path
+
+
+def system_log_ingestion_enabled(project_root: Path, data_dir: Path | None = None) -> bool:
     """Whether config/ingestion/system_logs.yaml enables system log ingestion.
 
     Uses the same config reader as SystemLogIntegration; a missing or
@@ -421,13 +436,14 @@ def system_log_ingestion_enabled(project_root: Path) -> bool:
     """
     try:
         from soc_copilot.phase4.ingestion.system_logs import SystemLogConfig
-        config_path = project_root / "config" / "ingestion" / "system_logs.yaml"
+        config_path = system_log_config_path(project_root, data_dir)
         return bool(SystemLogConfig(str(config_path)).enabled)
     except Exception:
         return False
 
 
-def start_system_log_ingestion(controller, kill_switch, project_root: Path):
+def start_system_log_ingestion(controller, kill_switch, project_root: Path,
+                               data_dir: Path | None = None):
     """Wire SystemLogIntegration to the controller for live system log analysis.
     
     Args:
@@ -441,10 +457,11 @@ def start_system_log_ingestion(controller, kill_switch, project_root: Path):
     try:
         from soc_copilot.phase4.ingestion.system_logs import SystemLogIntegration
         
-        config_path = str(project_root / "config" / "ingestion" / "system_logs.yaml")
+        config_path = str(system_log_config_path(project_root, data_dir))
         integration = SystemLogIntegration(
             config_path=config_path,
             killswitch_check=kill_switch.is_active,
+            base_dir=data_dir or project_root,
         )
         from soc_copilot.phase4.controller.schemas import SOURCE_SYSTEM_LOGS
 

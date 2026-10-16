@@ -77,8 +77,12 @@ class SystemLogIntegration:
     """
     
     def __init__(self, config_path: str = "config/ingestion/system_logs.yaml",
-                 killswitch_check: Optional[Callable[[], bool]] = None):
+                 killswitch_check: Optional[Callable[[], bool]] = None,
+                 base_dir: Optional[Path] = None):
         self.config = SystemLogConfig(config_path)
+        # Relative file_paths resolve against this folder (the data folder);
+        # None keeps them relative to the working directory (CLI)
+        self.base_dir = base_dir
         self.killswitch_check = killswitch_check
         self._controller: Optional[IngestionController] = None
         self._log_reader = SystemLogReader()
@@ -101,6 +105,8 @@ class SystemLogIntegration:
         # Register file sources
         for log_type, filepath in self.config.file_paths.items():
             file_path = Path(filepath)
+            if self.base_dir is not None and not file_path.is_absolute():
+                file_path = Path(self.base_dir) / file_path  # data folder
             if file_path.exists():
                 self._controller.add_file_source(str(file_path))
         

@@ -124,11 +124,17 @@ class ConfigPanel(QWidget):
         self.bridge = bridge
 
         if project_root is None:
+            # Bundled files next to the code; what the app writes in the
+            # data folder (core.paths.data_root)
+            from soc_copilot.core.paths import data_root
             project_root = Path(__file__).parent.parent.parent.parent.parent
+            data_dir = data_root()
+        else:
+            data_dir = Path(project_root)  # tests: one folder for both
         self.project_root = Path(project_root)
 
-        self.config_manager = ConfigManager(self.project_root)
-        self.kill_switch = KillSwitch(self.project_root)
+        self.config_manager = ConfigManager(self.project_root, data_dir)
+        self.kill_switch = KillSwitch(data_dir)
 
         self._config_changed = False
         self._init_ui()

@@ -16,17 +16,29 @@ class ConfigManager:
     Changes require application restart to take effect.
     """
     
-    def __init__(self, project_root: Optional[Path] = None):
+    def __init__(self, project_root: Optional[Path] = None,
+                 data_dir: Optional[Path] = None):
         if project_root is None:
             # Navigate from phase4/config to project root
             project_root = Path(__file__).parent.parent.parent.parent.parent
         self.project_root = Path(project_root)
-        self._ingestion_config_path = self.project_root / "config" / "ingestion" / "system_logs.yaml"
+        relative = Path("config") / "ingestion" / "system_logs.yaml"
+        # The bundled default, and the user's copy in the data folder (the
+        # program folder may be read-only); without data_dir they are one file
+        self._default_config_path = self.project_root / relative
+        self._ingestion_config_path = Path(data_dir or self.project_root) / relative
     
     @property
     def ingestion_config_path(self) -> Path:
-        """Path to ingestion config file"""
+        """Path the settings are saved to"""
         return self._ingestion_config_path
+
+    @property
+    def effective_config_path(self) -> Path:
+        """The file in use: the saved copy if any, else the bundled default"""
+        if self._ingestion_config_path.exists():
+            return self._ingestion_config_path
+        return self._default_config_path
     
     def load_ingestion_config(self) -> Dict[str, Any]:
         """Load ingestion configuration from YAML
@@ -34,11 +46,12 @@ class ConfigManager:
         Returns:
             Configuration dictionary, or empty dict if file not found
         """
-        if not self._ingestion_config_path.exists():
+        path = self.effective_config_path
+        if not path.exists():
             return {}
-        
+
         try:
-            with open(self._ingestion_config_path, 'r', encoding='utf-8') as f:
+            with open(path, 'r', encoding='utf-8') as f:
                 config = yaml.safe_load(f)
                 return config if isinstance(config, dict) else {}
         except (yaml.YAMLError, OSError):

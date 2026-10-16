@@ -87,9 +87,12 @@ class MCPOrchestrator:
     def __init__(
         self,
         agent_timeout: float = 10.0,
-        cache_dir: str = ".cache/mcp",
+        cache_dir: str | None = None,
         cache: MCPCache | None = None,
     ) -> None:
+        if cache_dir is None and cache is None:
+            from soc_copilot.core.paths import data_root
+            cache_dir = str(data_root() / ".cache" / "mcp")
         self._recon = ReconAgent(timeout=agent_timeout)
         self._reputation = ReputationAgent(timeout=agent_timeout)
         self._shodan = ShodanAgent(timeout=agent_timeout)
