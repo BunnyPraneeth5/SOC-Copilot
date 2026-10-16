@@ -1062,7 +1062,9 @@ def cmd_providers(args) -> int:
     from dotenv import load_dotenv
     load_dotenv(Path.cwd() / ".env")
     from soc_copilot.security.api_keys import load_saved_keys
+    from soc_copilot.core.provider_settings import load_saved_settings
     load_saved_keys()
+    load_saved_settings()
 
     from soc_copilot.mcp.provider_registry import (
         check_connectivity,

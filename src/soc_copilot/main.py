@@ -32,7 +32,9 @@ def main() -> int:
     from dotenv import load_dotenv
     load_dotenv(Path.cwd() / ".env")
     from soc_copilot.security.api_keys import load_saved_keys
-    load_saved_keys()  # keys saved in the app override .env
+    from soc_copilot.core.provider_settings import load_saved_settings
+    load_saved_keys()  # keys and provider settings saved in the app override .env
+    load_saved_settings()
 
     setup_logging()
     logger = get_logger(__name__)

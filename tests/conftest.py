@@ -8,11 +8,15 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def _isolate_soc_copilot_env(monkeypatch):
-    """Keep a developer's local SOC_COPILOT_* settings from leaking into tests."""
+def _isolate_soc_copilot_env(monkeypatch, tmp_path):
+    """Keep a developer's local SOC_COPILOT_* settings from leaking into tests,
+    and give each test an empty per-user folder (saved provider settings)."""
     for name in list(os.environ):
         if name.startswith("SOC_COPILOT_"):
             monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SOC_COPILOT_DATA_DIR", str(tmp_path / "soc-copilot-user"))
+    from soc_copilot.core import provider_settings
+    monkeypatch.setattr(provider_settings, "_env_originals", {})
 
 
 class MemoryKeyring:
