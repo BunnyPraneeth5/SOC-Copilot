@@ -84,16 +84,16 @@ def test_ui_imports():
     print("Testing UI imports...")
     
     try:
-        # Mock PyQt6 for testing
+        # Mock PySide6 for testing
         import sys
         from unittest.mock import Mock
         
         # Only mock if not already available
-        if 'PyQt6' not in sys.modules:
-            sys.modules['PyQt6'] = Mock()
-            sys.modules['PyQt6.QtWidgets'] = Mock()
-            sys.modules['PyQt6.QtCore'] = Mock()
-            sys.modules['PyQt6.QtGui'] = Mock()
+        if 'PySide6' not in sys.modules:
+            sys.modules['PySide6'] = Mock()
+            sys.modules['PySide6.QtWidgets'] = Mock()
+            sys.modules['PySide6.QtCore'] = Mock()
+            sys.modules['PySide6.QtGui'] = Mock()
         
         from soc_copilot.phase4.ui.dashboard_v2 import Dashboard
         from soc_copilot.phase4.ui.alerts_view import AlertsView

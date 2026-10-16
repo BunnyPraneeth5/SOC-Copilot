@@ -1,11 +1,11 @@
 """All Logs view with table displaying benign and alert logs"""
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem,
     QHeaderView, QLabel, QPushButton, QComboBox, QLineEdit, QMessageBox
 )
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont, QColor
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont, QColor
 
 from .theme import ThemeManager, set_role, PAGE_MARGIN, PAGE_SPACING, FONT_MONO
 from .motion import show_toast

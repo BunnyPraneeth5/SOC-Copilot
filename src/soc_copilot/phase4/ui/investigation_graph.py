@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from PyQt6.QtCore import QSettings
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from .components import icon_button
 from .icons import icon_label, set_icon

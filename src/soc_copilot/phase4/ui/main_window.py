@@ -4,14 +4,14 @@ System status is shown once, in the header chips; the bottom status bar
 only carries short transient messages ("Exported 6 alerts").
 """
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QSplitter, QTabWidget, QStatusBar, QMenuBar, QMenu,
     QStackedWidget, QPushButton, QFrame, QLabel, QApplication
 )
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QAction, QIcon, QPixmap, QPainter, QColor, QPen, QPolygonF, QFont
-from PyQt6.QtCore import QPointF
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QIcon, QPixmap, QPainter, QColor, QPen, QPolygonF, QFont
+from PySide6.QtCore import QPointF
 
 from .dashboard_v2 import Dashboard
 from .alerts_view import AlertsView
@@ -122,7 +122,7 @@ class NavButton(QPushButton):
 class Sidebar(QFrame):
     """Navigation sidebar: brand, one-line status, nav items."""
 
-    nav_changed = pyqtSignal(int)
+    nav_changed = Signal(int)
 
     def __init__(self, bridge):
         super().__init__()
@@ -490,7 +490,7 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _typing_in_editor() -> bool:
         """True when focus is inside a text editor (guard for / and ?)."""
-        from PyQt6.QtWidgets import (
+        from PySide6.QtWidgets import (
             QApplication, QLineEdit, QTextEdit, QComboBox, QAbstractSpinBox,
         )
         w = QApplication.focusWidget()
@@ -499,7 +499,7 @@ class MainWindow(QMainWindow):
 
     def _setup_shortcuts(self):
         """Setup keyboard shortcuts for navigation and actions (UX-7)."""
-        from PyQt6.QtGui import QShortcut, QKeySequence
+        from PySide6.QtGui import QShortcut, QKeySequence
         ctx = Qt.ShortcutContext.WindowShortcut
 
         # Page navigation (sidebar order; Assistant has no Ctrl+N).
@@ -568,7 +568,7 @@ class MainWindow(QMainWindow):
     def _show_shortcuts_help(self):
         if self._typing_in_editor():
             return
-        from PyQt6.QtWidgets import (
+        from PySide6.QtWidgets import (
             QDialog, QVBoxLayout, QGridLayout, QLabel,
         )
         p = _palette()

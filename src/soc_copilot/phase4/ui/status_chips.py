@@ -10,9 +10,9 @@ MainWindow to open Settings at that section.
 chip tone/text is testable without widgets.
 """
 
-from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
-from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QWidget
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
 
 from .theme import ThemeManager
 
@@ -201,7 +201,7 @@ class StatusChip(QPushButton):
 class StatusChipBar(QWidget):
     """Row of the five status chips."""
 
-    chip_clicked = pyqtSignal(str)  # chip name
+    chip_clicked = Signal(str)  # chip name
 
     def __init__(self):
         super().__init__()

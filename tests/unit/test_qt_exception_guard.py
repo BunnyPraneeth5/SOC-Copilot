@@ -1,17 +1,18 @@
-"""Regression tests for the full-suite crash (exit 127 / 0xC0000409).
+"""Regression tests for errors raised inside Qt callbacks.
 
-An exception raised inside a Qt callback makes PyQt6 call qFatal() when
-the default sys.excepthook is installed. The report drawer's "Copied" →
-"Copy" reset was a bare ``QTimer.singleShot`` lambda that outlived the
-drawer; it fired in a later test and aborted the run.
+Under PyQt6 such an exception called qFatal() and aborted the whole run
+(exit 127 / 0xC0000409); PySide6 passes it to sys.excepthook and keeps
+going, where the conftest guard turns it into a test failure. The report
+drawer's "Copied" → "Copy" reset was a bare ``QTimer.singleShot`` lambda
+that outlived the drawer and fired in a later test.
 """
 
 import sys
 from unittest.mock import Mock
 
 import pytest
-from PyQt6.QtCore import QEventLoop, QTimer
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtWidgets import QApplication
 
 from soc_copilot.main import install_excepthook
 from soc_copilot.phase4.ui.report_drawer import ReportDrawer

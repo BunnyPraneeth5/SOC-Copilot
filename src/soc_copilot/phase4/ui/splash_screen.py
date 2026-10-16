@@ -1,8 +1,8 @@
 """Splash screen for SOC Copilot application startup"""
 
-from PyQt6.QtWidgets import QSplashScreen, QApplication
-from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QPixmap, QPainter, QColor, QFont, QLinearGradient, QPen
+from PySide6.QtWidgets import QSplashScreen, QApplication
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QPixmap, QPainter, QColor, QFont, QLinearGradient, QPen
 
 from .theme import ThemeManager
 
@@ -86,8 +86,8 @@ class SplashScreen(QSplashScreen):
         painter.setBrush(QColor(_palette().info_bg))
         
         # Draw shield shape using polygon
-        from PyQt6.QtCore import QPointF
-        from PyQt6.QtGui import QPolygonF
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QPolygonF
         
         shield_points = [
             QPointF(x + size/2, y),                    # Top center

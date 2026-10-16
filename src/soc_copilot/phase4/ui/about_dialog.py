@@ -1,13 +1,13 @@
 """About dialog for SOC Copilot"""
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, 
     QPushButton, QFrame
 )
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont, QPixmap, QPainter, QColor, QPen
-from PyQt6.QtCore import QPointF
-from PyQt6.QtGui import QPolygonF
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont, QPixmap, QPainter, QColor, QPen
+from PySide6.QtCore import QPointF
+from PySide6.QtGui import QPolygonF
 
 from .theme import ThemeManager
 

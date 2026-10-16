@@ -4,8 +4,8 @@ import re
 from dataclasses import replace
 
 import pytest
-from PyQt6.QtCore import QSettings
-from PyQt6.QtWidgets import QApplication, QLabel
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication, QLabel
 
 from soc_copilot.phase4.ui.theme import (
     COLORBLIND_OVERRIDES,

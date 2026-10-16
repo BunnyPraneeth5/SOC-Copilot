@@ -43,8 +43,10 @@ dependencies = [
     "ipwhois>=1.2.0",
     "diskcache>=5.6.3",
 
-    # Desktop UI (Phase-1: minimal)
-    "PyQt6>=6.5.0",
+    # Desktop UI. PySide6 (Qt for Python by The Qt Company): its Windows
+    # binaries are signed, so Smart App Control does not block them
+    # (PyQt6's unsigned QtWidgets.pyd was blocked).
+    "PySide6-Essentials>=6.8",
     
     # Utilities
     "structlog>=23.1.0",

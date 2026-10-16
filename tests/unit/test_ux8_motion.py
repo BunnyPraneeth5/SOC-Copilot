@@ -1,8 +1,8 @@
 """Tests for UX-8: motion helpers, toasts and the reduce-motion preference."""
 
 import pytest
-from PyQt6.QtCore import QSettings
-from PyQt6.QtWidgets import QApplication, QLabel, QMainWindow, QWidget
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QWidget
 
 from soc_copilot.phase4.ui import motion
 from soc_copilot.phase4.ui.theme import ThemeManager

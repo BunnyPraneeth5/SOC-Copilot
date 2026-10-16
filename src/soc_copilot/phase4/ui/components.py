@@ -10,9 +10,9 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QRectF, QSize, Qt
-from PyQt6.QtGui import QColor, QFont, QPainter, QPen
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtWidgets import (
     QApplication, QCheckBox, QFrame, QHBoxLayout, QHeaderView, QLabel,
     QPushButton, QStyle, QStyledItemDelegate, QStyleOptionViewItem,
     QTableWidget, QVBoxLayout, QWidget,

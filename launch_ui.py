@@ -110,14 +110,14 @@ def main():
             else:
                 print("System log ingestion disabled in config: exporters not started.")
         
-        # Import PyQt6 with helpful error message
+        # Import PySide6 with helpful error message
         try:
-            from PyQt6.QtWidgets import QApplication, QMessageBox
+            from PySide6.QtWidgets import QApplication, QMessageBox
         except ImportError as e:
-            print("Error: PyQt6 not installed or not working.")
+            print("Error: PySide6 not installed or not working.")
             print(f"Details: {e}")
             print("\nInstallation steps:")
-            print("1. pip install PyQt6")
+            print("1. pip install PySide6-Essentials")
             print("2. Or run: python setup_project.py")
             sys.exit(1)
         

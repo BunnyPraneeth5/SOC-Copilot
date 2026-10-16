@@ -8,8 +8,8 @@ import threading
 from unittest.mock import Mock
 
 import pytest
-from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from soc_copilot.mcp.models import ThreatReport, ThreatSeverity
 from soc_copilot.phase4.controller.schemas import StageEvent
@@ -102,4 +102,21 @@ class TestBridgeRelay:
         assert stage_events[0] == ("stage", "lookup", "active")
         assert threads == {threading.main_thread()}
         assert not bridge.is_investigation_in_flight("example.com")
+        destroy(bridge)
+
+    def test_signal_carrier_owned_by_bridge_and_freed(self, qapp):
+        # Unowned, PySide6 could delete the carrier from the worker thread
+        # while the UI thread still delivered its signals (access violation).
+        bridge = ControllerBridge(Mock(spec=object), orchestrator_factory=FakeOrchestrator)
+        done = []
+        bridge.reportReady.connect(lambda *a: done.append(1))
+        assert bridge.investigate_target("example.com")
+        assert len(bridge.findChildren(InvestigationSignals)) == 1
+        for _ in range(100):
+            if done:
+                break
+            QTest.qWait(20)
+        assert done
+        QTest.qWait(50)  # deleteLater runs in the event loop
+        assert bridge.findChildren(InvestigationSignals) == []
         destroy(bridge)

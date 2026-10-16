@@ -61,11 +61,11 @@ def test_ui_improvements():
     print("Testing UI improvements...")
     
     try:
-        # Mock PyQt6 for testing
-        sys.modules['PyQt6'] = Mock()
-        sys.modules['PyQt6.QtWidgets'] = Mock()
-        sys.modules['PyQt6.QtCore'] = Mock()
-        sys.modules['PyQt6.QtGui'] = Mock()
+        # Mock PySide6 for testing
+        sys.modules['PySide6'] = Mock()
+        sys.modules['PySide6.QtWidgets'] = Mock()
+        sys.modules['PySide6.QtCore'] = Mock()
+        sys.modules['PySide6.QtGui'] = Mock()
         
         from soc_copilot.phase4.ui.dashboard_v2 import Dashboard
         from soc_copilot.phase4.ui.alerts_view import AlertsView

@@ -8,7 +8,7 @@ from typing import List, Optional, Dict, Any, Callable
 from pathlib import Path
 from datetime import datetime
 import threading
-from PyQt6.QtCore import QObject, QRunnable, QThreadPool, QTimer, pyqtSignal
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 from ..controller import AppController, AnalysisResult
 from ..controller.schemas import SOURCE_UPLOAD, StageEvent
 from soc_copilot.mcp import AgentLookupError, MCPOrchestrator, ThreatReport
@@ -32,8 +32,8 @@ class InvestigationError:
 class InvestigationSignals(QObject):
     """Per-task signal carrier owned outside the QRunnable."""
 
-    reportReady = pyqtSignal(str, object, object)  # target, ThreatReport | None, InvestigationError | None
-    stageUpdated = pyqtSignal(str, object)  # target, StageEvent (Milestone 6b)
+    reportReady = Signal(str, object, object)  # target, ThreatReport | None, InvestigationError | None
+    stageUpdated = Signal(str, object)  # target, StageEvent (Milestone 6b)
 
 
 def _accepts_on_stage(investigate) -> bool:
@@ -90,7 +90,7 @@ class InvestigationWorker(QRunnable):
 class ProviderCheckSignals(QObject):
     """Per-task signal carrier for a connectivity probe."""
 
-    providersChecked = pyqtSignal(object)  # list[ProviderStatus] | None
+    providersChecked = Signal(object)  # list[ProviderStatus] | None
 
 
 class ProviderCheckWorker(QRunnable):
@@ -113,7 +113,7 @@ class ProviderCheckWorker(QRunnable):
 class AssistantSignals(QObject):
     """Per-question signal carrier (Milestone 7)."""
 
-    answered = pyqtSignal(str, object)  # request_id, AssistantAnswer
+    answered = Signal(str, object)  # request_id, AssistantAnswer
 
 
 class AssistantWorker(QRunnable):
@@ -152,13 +152,13 @@ class AssistantWorker(QRunnable):
 class ControllerBridge(QObject):
     """Adapter for UI to access AppController with file upload support and status reporting"""
 
-    reportReady = pyqtSignal(str, object, object)  # target, ThreatReport | None, InvestigationError | None
-    providersChecked = pyqtSignal(object)  # list[ProviderStatus] | None
-    investigationStageUpdated = pyqtSignal(str, object)  # target, StageEvent (6b)
-    resultsUpdated = pyqtSignal()  # results store changed (debounced)
-    _resultArrived = pyqtSignal()  # internal: raw listener callback relay
-    pipelineStageUpdated = pyqtSignal(object)  # StageEvent (Milestone 6a)
-    assistantAnswered = pyqtSignal(str, object)  # request_id, AssistantAnswer (M7)
+    reportReady = Signal(str, object, object)  # target, ThreatReport | None, InvestigationError | None
+    providersChecked = Signal(object)  # list[ProviderStatus] | None
+    investigationStageUpdated = Signal(str, object)  # target, StageEvent (6b)
+    resultsUpdated = Signal()  # results store changed (debounced)
+    _resultArrived = Signal()  # internal: raw listener callback relay
+    pipelineStageUpdated = Signal(object)  # StageEvent (Milestone 6a)
+    assistantAnswered = Signal(str, object)  # request_id, AssistantAnswer (M7)
 
     def __init__(
         self,
@@ -228,7 +228,7 @@ class ControllerBridge(QObject):
         if not normalized or normalized in self._in_flight_targets:
             return False
 
-        signals = InvestigationSignals()
+        signals = InvestigationSignals(self)  # owned by the bridge, see _release
         worker = InvestigationWorker(
             normalized, signals, self._orchestrator_factory or MCPOrchestrator
         )
@@ -264,7 +264,7 @@ class ControllerBridge(QObject):
         """Clear target state before notifying UI listeners."""
         normalized = self._normalize_investigation_target(target)
         self._in_flight_targets.discard(normalized)
-        self._active_investigations.pop(normalized, None)
+        self._release(self._active_investigations.pop(normalized, None))
         self.reportReady.emit(target, report, error)
     
     def ask_assistant(self, question: str, alert=None, history=()) -> str:
@@ -278,13 +278,13 @@ class ControllerBridge(QObject):
             alert, self.get_all_results(), self.get_triage_map(), history
         )
         request_id = f"ask-{uuid.uuid4().hex[:12]}"
-        signals = AssistantSignals()
+        signals = AssistantSignals(self)  # owned by the bridge, see _release
         worker = AssistantWorker(
             request_id, question, context, signals,
             self._assistant_agent_factory or AssistantAgent,
         )
         signals.answered.connect(self._on_assistant_answered)
-        self._active_questions[request_id] = (signals, worker)
+        self._active_questions[request_id] = {"signals": signals, "worker": worker}
         try:
             QThreadPool.globalInstance().start(worker)
         except Exception:
@@ -293,8 +293,21 @@ class ControllerBridge(QObject):
         return request_id
 
     def _on_assistant_answered(self, request_id: str, answer: AssistantAnswer) -> None:
-        self._active_questions.pop(request_id, None)
+        self._release(self._active_questions.pop(request_id, None))
         self.assistantAnswered.emit(request_id, answer)
+
+    @staticmethod
+    def _release(job) -> None:
+        """Free a finished job's signal carrier on the UI thread.
+
+        The carrier is parented to the bridge, so dropping Python
+        references (on the UI or the worker thread) never deletes it;
+        deleteLater() runs after its last queued signal was delivered.
+        Under PySide6 an unparented carrier could be deleted from the
+        worker thread while the UI thread still used it (access violation).
+        """
+        if job:
+            job["signals"].deleteLater()
 
     def _check_permissions(self):
         """Check system permissions on init"""
@@ -445,15 +458,16 @@ class ControllerBridge(QObject):
         Emits ``providersChecked`` with the resulting status list (or None
         on failure).
         """
-        signals = ProviderCheckSignals()
+        signals = ProviderCheckSignals(self)  # owned by the bridge, see _release
         worker = ProviderCheckWorker(signals)
         signals.providersChecked.connect(self._on_providers_checked)
         # Keep the signal carrier alive until the worker finishes.
-        self._provider_check = (signals, worker)
+        self._provider_check = {"signals": signals, "worker": worker}
         QThreadPool.globalInstance().start(worker)
 
     def _on_providers_checked(self, result) -> None:
         """Relay the probe result and release the worker."""
+        self._release(self._provider_check)
         self._provider_check = None
         self.providersChecked.emit(result)
     

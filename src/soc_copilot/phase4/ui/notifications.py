@@ -8,9 +8,9 @@ starts are treated as seen, so launching never produces a burst.
 Preferences (mute + per-priority switches) persist in QSettings.
 """
 
-from PyQt6.QtCore import QObject, QSettings, pyqtSignal
-from PyQt6.QtGui import QAction, QIcon
-from PyQt6.QtWidgets import QMenu, QSystemTrayIcon
+from PySide6.QtCore import QObject, QSettings, Signal
+from PySide6.QtGui import QAction, QIcon
+from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 NOTIFY_PRIORITIES = ("P0-Critical", "P1-High")
 
@@ -32,10 +32,10 @@ def _alert_key(result, index: int, alert) -> str:
 class AlertNotifier(QObject):
     """Tray icon + balloon notifications for new P0/P1 alerts."""
 
-    open_alerts_requested = pyqtSignal()   # balloon clicked
-    show_window_requested = pyqtSignal()   # tray icon / menu
-    preferences_changed = pyqtSignal()     # mute or priority toggled
-    notified = pyqtSignal(list)            # alert dicts just announced
+    open_alerts_requested = Signal()   # balloon clicked
+    show_window_requested = Signal()   # tray icon / menu
+    preferences_changed = Signal()     # mute or priority toggled
+    notified = Signal(list)            # alert dicts just announced
 
     def __init__(self, bridge, icon: QIcon | None = None,
                  settings: QSettings | None = None, parent=None):

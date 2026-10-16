@@ -1,8 +1,8 @@
 """Milestone 7: the "Use online AI for typed questions" preference."""
 
 import pytest
-from PyQt6.QtCore import QSettings
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication
 
 from soc_copilot.phase4.ui.assistant_prefs import (
     online_ai_active,

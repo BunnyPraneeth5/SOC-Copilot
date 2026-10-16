@@ -10,8 +10,8 @@ from datetime import datetime
 from unittest.mock import Mock
 
 import pytest
-from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from soc_copilot.mcp.assistant_agent import SOURCE_LLM, SOURCE_TEMPLATE, AssistantAnswer
 from soc_copilot.phase4.controller.app_controller import AppController
@@ -111,6 +111,17 @@ class TestBridge:
         assert ui_thread is threading.main_thread()
         assert FakeAgent.seen[0][2] is not threading.main_thread()
         assert bridge._active_questions == {}
+        destroy(bridge)
+
+    def test_signal_carrier_owned_by_bridge_and_freed(self, qapp):
+        # Unowned, PySide6 could delete the carrier from the worker thread
+        # while the UI thread still delivered its signal (access violation).
+        bridge = ControllerBridge(Mock(spec=object), assistant_agent_factory=FakeAgent)
+        rid = bridge.ask_assistant("why?")
+        assert len(bridge.findChildren(AssistantSignals)) == 1
+        _wait_for(bridge, rid)
+        QTest.qWait(50)  # deleteLater runs in the event loop
+        assert bridge.findChildren(AssistantSignals) == []
         destroy(bridge)
 
     def test_each_question_has_its_own_id(self, qapp):

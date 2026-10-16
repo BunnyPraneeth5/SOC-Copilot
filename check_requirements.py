@@ -56,7 +56,7 @@ def check_dependencies():
         ("scikit-learn", "sklearn", "Machine learning library"),
         ("numpy", "numpy", "Numerical computing"),
         ("pandas", "pandas", "Data processing"),
-        ("PyQt6", "PyQt6.QtWidgets", "GUI framework"),
+        ("PySide6-Essentials", "PySide6.QtWidgets", "GUI framework"),
         ("pydantic", "pydantic", "Data validation"),
         ("pyyaml", "yaml", "YAML configuration"),
         ("structlog", "structlog", "Structured logging"),

@@ -3,8 +3,8 @@
 from types import SimpleNamespace
 
 import pytest
-from PyQt6.QtCore import QObject, QSettings, pyqtSignal
-from PyQt6.QtWidgets import QApplication, QSystemTrayIcon
+from PySide6.QtCore import QObject, QSettings, Signal
+from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from soc_copilot.phase4.ui.notifications import AlertNotifier
 from tests.qt_helpers import destroy
@@ -21,7 +21,7 @@ def settings(tmp_path):
 
 
 class FakeBridge(QObject):
-    resultsUpdated = pyqtSignal()
+    resultsUpdated = Signal()
 
     def __init__(self):
         super().__init__()

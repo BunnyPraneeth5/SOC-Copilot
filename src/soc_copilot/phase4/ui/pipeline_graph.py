@@ -20,7 +20,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
-from PyQt6.QtCore import (
+from PySide6.QtCore import (
     QEasingCurve,
     QPointF,
     QPropertyAnimation,
@@ -28,10 +28,10 @@ from PyQt6.QtCore import (
     QSize,
     Qt,
     QTimer,
-    pyqtProperty,
-    pyqtSignal,
+    Property,
+    Signal,
 )
-from PyQt6.QtGui import (
+from PySide6.QtGui import (
     QBrush,
     QColor,
     QFont,
@@ -41,7 +41,7 @@ from PyQt6.QtGui import (
     QPolygonF,
     QTransform,
 )
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QFrame,
     QGraphicsEllipseItem,
     QGraphicsItem,
@@ -294,7 +294,7 @@ class NodeItem(QGraphicsObject):
         self._blend = value
         self.update()
 
-    blend = pyqtProperty(float, _get_blend, _set_blend)
+    blend = Property(float, _get_blend, _set_blend)
 
     @property
     def fading(self) -> bool:
@@ -534,7 +534,7 @@ class PipelineGraphWidget(QGraphicsView):
     pipeline in the analysis graph); a spec without a group has none.
     """
 
-    mlCollapsedChanged = pyqtSignal(bool)
+    mlCollapsedChanged = Signal(bool)
     MAX_SCALE = 1.25
     MAX_PACKETS = 4
     PACKET_MS = 1100   # one trip along an edge

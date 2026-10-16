@@ -32,9 +32,9 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import replace
 
-from PyQt6.QtCore import QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QPen
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QRectF, QSettings, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QMenu, QSizePolicy, QVBoxLayout, QWidget,
 )
 
@@ -148,7 +148,7 @@ class PipelineStrip(QWidget):
 class PipelineCard(QFrame):
     """Pipeline graph card with summary line, playback and view toggle."""
 
-    viewChanged = pyqtSignal(str)  # FULL | STRIP
+    viewChanged = Signal(str)  # FULL | STRIP
 
     def __init__(self, settings: QSettings | None = None, parent=None):
         super().__init__(parent)

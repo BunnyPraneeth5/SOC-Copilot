@@ -1,9 +1,9 @@
 """Milestone 6b step 5: packet animation along edges into running stages."""
 
 import pytest
-from PyQt6.QtCore import QPointF, QSettings
-from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtCore import QPointF, QSettings
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from soc_copilot.phase4.controller.schemas import StageEvent
 from soc_copilot.phase4.ui import pipeline_graph as graph_mod

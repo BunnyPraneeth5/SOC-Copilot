@@ -5,8 +5,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QApplication, QMenu
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QMenu
 
 from soc_copilot.phase4.controller.app_controller import AppController
 from soc_copilot.phase4.controller.result_store import (
@@ -254,7 +254,7 @@ class TestAlertsViewTriage:
 
     def test_one_action_button_per_row(self, qapp, tmp_path):
         """Rebuilds must not leak cell widgets (UX-5 regression)."""
-        from PyQt6.QtWidgets import QPushButton
+        from PySide6.QtWidgets import QPushButton
         view, bridge, ctrl = _view(qapp, tmp_path)
         ctrl.result_store.add(_result("b1", "ML-AAA"))
         ctrl.result_store.add(_result("b2", "ML-BBB"))

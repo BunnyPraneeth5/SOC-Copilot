@@ -4,7 +4,7 @@ from datetime import datetime
 from unittest.mock import Mock
 
 import pytest
-from PyQt6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from soc_copilot.phase4.controller.app_controller import AppController
 from soc_copilot.phase4.controller.schemas import (

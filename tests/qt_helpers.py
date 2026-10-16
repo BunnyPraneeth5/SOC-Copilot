@@ -1,7 +1,7 @@
 """Qt test helpers."""
 
-from PyQt6.QtCore import QEvent
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtCore import QEvent
+from PySide6.QtWidgets import QApplication
 
 
 def destroy(*widgets):

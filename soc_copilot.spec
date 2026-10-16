@@ -35,11 +35,13 @@ a = Analysis(
         (str(assets_path), 'assets'),
     ],
     hiddenimports=[
-        # PyQt6
-        'PyQt6',
-        'PyQt6.QtCore',
-        'PyQt6.QtGui',
-        'PyQt6.QtWidgets',
+        # PySide6
+        'PySide6',
+        'PySide6.QtCore',
+        'PySide6.QtGui',
+        'PySide6.QtWidgets',
+        'PySide6.QtSvg',
+        'shiboken6',
 
         # ML stack
         'sklearn',

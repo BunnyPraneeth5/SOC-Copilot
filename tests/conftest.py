@@ -18,7 +18,7 @@ def _isolate_soc_copilot_env(monkeypatch):
 @pytest.fixture(scope="session")
 def qapp():
     """Create QApplication for tests"""
-    from PyQt6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication
     
     app = QApplication.instance()
     if app is None:
@@ -57,10 +57,10 @@ def qtbot(qapp):
         destroy(*bot._widgets)
 
 
-# Unhandled exceptions in Qt callbacks (slots, timers): with the default
-# sys.excepthook PyQt6 calls qFatal() and the whole run dies silently
-# (exit 127 / 0xC0000409), often several tests after the culprit. Record
-# them instead and fail the test during which they surfaced.
+# Unhandled exceptions in Qt callbacks (slots, timers): PySide6 passes them
+# to sys.excepthook and keeps running, so a broken callback would otherwise
+# go unnoticed (under PyQt6 it aborted the whole run with exit 127 /
+# 0xC0000409). Record them and fail the test during which they surfaced.
 _qt_callback_errors = []
 
 

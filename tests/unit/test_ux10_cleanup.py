@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from PyQt6.QtWidgets import QApplication, QHeaderView
+from PySide6.QtWidgets import QApplication, QHeaderView
 
 from soc_copilot.phase4.ui.alerts_view import AlertsView
 from tests.qt_helpers import destroy

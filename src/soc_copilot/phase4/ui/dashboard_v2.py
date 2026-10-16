@@ -12,9 +12,9 @@ repeated here.
 
 from datetime import datetime
 
-from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (
     QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QProgressBar,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
@@ -33,10 +33,10 @@ def _palette():
 class FileProcessingWorker(QThread):
     """Worker thread for processing uploaded log files without blocking the UI."""
 
-    progress = pyqtSignal(int, int)       # (current_file_index, total_files)
-    file_done = pyqtSignal(str, bool)     # (filepath, success)
-    all_done = pyqtSignal(int, int)       # (success_count, total_count)
-    error = pyqtSignal(str)               # error message
+    progress = Signal(int, int)       # (current_file_index, total_files)
+    file_done = Signal(str, bool)     # (filepath, success)
+    all_done = Signal(int, int)       # (success_count, total_count)
+    error = Signal(str)               # error message
 
     def __init__(self, bridge, file_paths):
         super().__init__()
@@ -152,7 +152,7 @@ class ThreatBanner(QFrame):
 class MetricCard(QFrame):
     """Clickable metric: icon + label, large neutral value, coloured edge."""
 
-    clicked = pyqtSignal(str)
+    clicked = Signal(str)
 
     def __init__(self, title: str, icon: str, color: str):
         super().__init__()
@@ -215,7 +215,7 @@ class MetricCard(QFrame):
 class MetricCardsRow(QFrame):
     """Metric cards"""
 
-    card_clicked = pyqtSignal(str)
+    card_clicked = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -250,8 +250,8 @@ class MetricCardsRow(QFrame):
 class QuickActionsBar(QWidget):
     """Primary actions, shown in the page header."""
 
-    upload_clicked = pyqtSignal()
-    refresh_clicked = pyqtSignal()
+    upload_clicked = Signal()
+    refresh_clicked = Signal()
 
     def __init__(self):
         super().__init__()
@@ -271,7 +271,7 @@ class QuickActionsBar(QWidget):
 class RecentAlertsTimeline(QFrame):
     """Recent alerts (latest 10)"""
 
-    alert_clicked = pyqtSignal(str, str)
+    alert_clicked = Signal(str, str)
 
     def __init__(self):
         super().__init__()
@@ -377,10 +377,10 @@ class Dashboard(QWidget):
     ALERT_ROW_H = 36
     ALERT_CHROME_H = 32 + 10 + 36  # section title + spacing + table header
 
-    navigate_to_alerts = pyqtSignal()
-    navigate_to_alerts_filtered = pyqtSignal(str)
-    navigate_to_settings = pyqtSignal()
-    alert_selected = pyqtSignal(str, str)
+    navigate_to_alerts = Signal()
+    navigate_to_alerts_filtered = Signal(str)
+    navigate_to_settings = Signal()
+    alert_selected = Signal(str, str)
 
     def __init__(self, bridge):
         super().__init__()

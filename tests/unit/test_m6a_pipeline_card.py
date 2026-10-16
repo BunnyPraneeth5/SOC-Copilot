@@ -4,9 +4,9 @@ from datetime import datetime
 from unittest.mock import Mock
 
 import pytest
-from PyQt6.QtCore import QSettings
-from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtCore import QSettings
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from soc_copilot.phase4.controller.app_controller import AppController
 from soc_copilot.phase4.controller.schemas import PIPELINE_STAGES, StageEvent

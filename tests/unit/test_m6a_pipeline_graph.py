@@ -1,8 +1,8 @@
 """Tests for Milestone 6a: PipelineGraphWidget (static statuses, ML group)."""
 
 import pytest
-from PyQt6.QtCore import QSettings
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication
 
 from soc_copilot.phase4.controller.schemas import PIPELINE_STAGES, StageEvent
 from soc_copilot.phase4.ui.pipeline_graph import (
@@ -60,7 +60,7 @@ class TestStructure:
         assert not graph.ml_node.isVisible()
 
     def test_never_scrolls(self, graph):
-        from PyQt6.QtCore import Qt
+        from PySide6.QtCore import Qt
         off = Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         assert graph.horizontalScrollBarPolicy() == off
         assert graph.verticalScrollBarPolicy() == off

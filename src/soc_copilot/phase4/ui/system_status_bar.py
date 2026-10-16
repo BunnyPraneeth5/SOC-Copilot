@@ -7,8 +7,8 @@ value and a tooltip with the details; clicking it opens Settings at the
 matching section.
 """
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy
 
 from .components import icon_button
 from .icons import icon_label
@@ -23,8 +23,8 @@ def _palette():
 class SystemStatusBar(QFrame):
     """Header row of status chips."""
 
-    status_update = pyqtSignal(dict)
-    settings_requested = pyqtSignal(str)  # chip name -> open Settings there
+    status_update = Signal(dict)
+    settings_requested = Signal(str)  # chip name -> open Settings there
 
     def __init__(self, bridge):
         super().__init__()
@@ -145,7 +145,7 @@ class _Banner(QFrame):
 class PermissionBanner(_Banner):
     """Warning banner for permission issues"""
 
-    dismissed = pyqtSignal()
+    dismissed = Signal()
 
     def __init__(self, message: str, icon: str = "alert-triangle"):
         super().__init__("alert-triangle", "warning", "warning_bg")

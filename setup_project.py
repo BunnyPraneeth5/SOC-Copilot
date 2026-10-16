@@ -147,7 +147,7 @@ def verify_installation():
     test_imports = [
         ("soc_copilot", "Core package"),
         ("soc_copilot.pipeline", "Pipeline module"),
-        ("PyQt6.QtWidgets", "PyQt6 GUI framework"),
+        ("PySide6.QtWidgets", "PySide6 GUI framework"),
         ("sklearn", "Scikit-learn ML library"),
         ("pandas", "Pandas data processing"),
         ("numpy", "NumPy numerical computing")

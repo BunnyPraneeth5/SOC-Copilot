@@ -3,9 +3,9 @@
 from datetime import datetime, timedelta
 
 import pytest
-from PyQt6.QtCore import QSettings
-from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtCore import QSettings
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from soc_copilot.phase4.controller.schemas import PIPELINE_STAGES, StageEvent
 from soc_copilot.phase4.ui.pipeline_card import MAX_RUNS, STEP_MS, PipelineCard

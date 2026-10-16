@@ -3,12 +3,12 @@
 import html
 import re
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QTextEdit,
     QLabel, QLineEdit, QPushButton, QFrame
 )
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
 
 from .theme import ThemeManager, PAGE_MARGIN, PAGE_SPACING
 from .components import PageHeader, text_button

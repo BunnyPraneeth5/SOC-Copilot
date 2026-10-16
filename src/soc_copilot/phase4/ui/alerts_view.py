@@ -1,12 +1,12 @@
 """Optimized alerts table with incremental updates and scroll preservation"""
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem,
     QHeaderView, QLabel, QPushButton, QComboBox, QLineEdit, QMessageBox,
     QFileDialog,
 )
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QFont, QColor
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QFont, QColor
 
 from datetime import datetime
 
@@ -27,8 +27,8 @@ def _palette():
 class AlertsView(QWidget):
     """Scalable alerts table with filtering and incremental updates"""
 
-    alert_selected = pyqtSignal(str, str)  # batch_id, alert_id
-    show_logs_requested = pyqtSignal(str)  # IP to look up in All Logs
+    alert_selected = Signal(str, str)  # batch_id, alert_id
+    show_logs_requested = Signal(str)  # IP to look up in All Logs
 
     # Column configuration constants
     TIME_COLUMN = 0
@@ -817,7 +817,7 @@ class AlertsView(QWidget):
         )
 
     def _copy_to_clipboard(self, text: str):
-        from PyQt6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication
         QApplication.clipboard().setText(text)
         self._status_msg(f"Copied {text}")
 
@@ -830,7 +830,7 @@ class AlertsView(QWidget):
 
     def _build_row_context_menu(self, row: int):
         """Row context menu; new actions get appended here."""
-        from PyQt6.QtWidgets import QMenu
+        from PySide6.QtWidgets import QMenu
 
         menu = QMenu(self)
         alert = self._row_alert_dict(row)
@@ -903,7 +903,7 @@ class AlertsView(QWidget):
 
     def eventFilter(self, watched, event):
         """Vim-style shortcuts while the alerts table has focus."""
-        from PyQt6.QtCore import QEvent
+        from PySide6.QtCore import QEvent
         if (
             watched is self.table
             and event.type() == QEvent.Type.KeyPress

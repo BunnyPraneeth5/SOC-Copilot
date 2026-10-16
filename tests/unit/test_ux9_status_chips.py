@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication
 
 from soc_copilot.mcp.provider_registry import ProviderState, ProviderStatus
 from soc_copilot.phase4.ui.status_chips import (

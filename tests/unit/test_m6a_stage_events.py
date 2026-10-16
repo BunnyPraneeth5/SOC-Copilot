@@ -341,7 +341,7 @@ class TestPipelineStageHook:
 class TestBridgeStageRelay:
     @pytest.fixture()
     def qapp(self):
-        from PyQt6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication
         return QApplication.instance() or QApplication([])
 
     def test_relays_events_as_signal(self, qapp, controller):
@@ -361,7 +361,7 @@ class TestBridgeStageRelay:
 
     def test_worker_thread_events_arrive_on_ui_thread(self, qapp, controller):
         import threading
-        from PyQt6.QtTest import QTest
+        from PySide6.QtTest import QTest
         from soc_copilot.phase4.ui.controller_bridge import ControllerBridge
         from tests.qt_helpers import destroy
 

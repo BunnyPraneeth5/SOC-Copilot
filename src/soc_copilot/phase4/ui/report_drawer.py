@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QProgressBar, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
     QVBoxLayout, QWidget,
@@ -35,8 +35,8 @@ _MAX_HISTORY = 10
 class ReportDrawer(QFrame):
     """Right-side investigation report panel."""
 
-    retry_requested = pyqtSignal(str)
-    closed = pyqtSignal()
+    retry_requested = Signal(str)
+    closed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)

@@ -40,7 +40,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, replace
 
-from PyQt6.QtCore import QObject, QSettings, pyqtSignal
+from PySide6.QtCore import QObject, QSettings, Signal
 
 
 # ---------------------------------------------------------------------------
@@ -695,7 +695,7 @@ class ThemeManager(QObject):
     ``theme_changed``.
     """
 
-    theme_changed = pyqtSignal(object)  # Palette
+    theme_changed = Signal(object)  # Palette
 
     _instance: "ThemeManager | None" = None
 
@@ -714,8 +714,8 @@ class ThemeManager(QObject):
             # The C++ QObject is destroyed together with its QApplication;
             # resurrect the manager if that happened.
             try:
-                from PyQt6.sip import isdeleted
-                if isdeleted(inst):
+                from shiboken6 import isValid
+                if not isValid(inst):
                     inst = None
             except Exception:
                 inst = None
@@ -753,7 +753,7 @@ class ThemeManager(QObject):
         """Rebuild the effective palette, re-apply QSS, notify listeners."""
         self._rebuild_palette()
         try:
-            from PyQt6.QtWidgets import QApplication
+            from PySide6.QtWidgets import QApplication
             app = QApplication.instance()
         except Exception:
             app = None

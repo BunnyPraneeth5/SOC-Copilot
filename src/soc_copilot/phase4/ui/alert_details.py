@@ -1,11 +1,11 @@
 """Optimized alert details panel with breadcrumb navigation"""
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTextEdit,
     QScrollArea, QPushButton, QFrame, QComboBox, QLineEdit
 )
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QFont, QColor
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QFont, QColor
 
 from .theme import ThemeManager, severity_color, set_role, PAGE_MARGIN, PAGE_SPACING
 from .components import PageHeader, text_button, style_pill, status_color
@@ -60,10 +60,10 @@ class DetailField(QFrame):
 class AlertDetailsPanel(QWidget):
     """Enhanced alert details with navigation"""
 
-    back_clicked = pyqtSignal()
-    investigate_requested = pyqtSignal(str)      # target IP
-    filter_alerts_requested = pyqtSignal(str)    # IP
-    show_logs_requested = pyqtSignal(str)        # IP
+    back_clicked = Signal()
+    investigate_requested = Signal(str)      # target IP
+    filter_alerts_requested = Signal(str)    # IP
+    show_logs_requested = Signal(str)        # IP
 
     def __init__(self, bridge):
         super().__init__()
@@ -365,7 +365,12 @@ class AlertDetailsPanel(QWidget):
 
     def _show_ip_menu(self, ip: str, global_pos):
         """Per-IP actions shared with the alerts table (UX-7)."""
-        from PyQt6.QtWidgets import QMenu, QApplication
+        self._build_ip_menu(ip).exec(global_pos)
+
+    def _build_ip_menu(self, ip: str):
+        """The per-IP menu, built but not shown (tests inspect it; PySide6
+        cannot intercept QMenu.exec by patching the class)."""
+        from PySide6.QtWidgets import QMenu, QApplication
 
         menu = QMenu(self)
         menu.addAction("Investigate").triggered.connect(
@@ -381,7 +386,7 @@ class AlertDetailsPanel(QWidget):
         menu.addAction("Show logs for this IP").triggered.connect(
             lambda c=False, t=ip: self.show_logs_requested.emit(t)
         )
-        menu.exec(global_pos)
+        return menu
 
     # ------------------------------------------------------------------
     # Triage status (UX-5)

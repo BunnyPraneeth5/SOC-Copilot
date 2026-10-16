@@ -8,13 +8,13 @@ import platform
 from pathlib import Path
 from typing import Optional
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
     QGroupBox, QGridLayout, QPushButton, QComboBox, QCheckBox, QScrollArea,
     QSystemTrayIcon,
 )
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
 
 from soc_copilot.security.network import online_enrichment_enabled
 

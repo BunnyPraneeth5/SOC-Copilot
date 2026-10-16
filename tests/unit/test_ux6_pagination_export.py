@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from PyQt6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from soc_copilot.phase4.ui.alert_export import (
     EXPORT_FIELDS, alerts_to_csv, alerts_to_json,
@@ -157,7 +157,7 @@ class TestExport:
         view.priority_filter.setCurrentText("Critical")  # 125 rows, 2 pages
         out = tmp_path / "alerts.csv"
         monkeypatch.setattr(
-            "PyQt6.QtWidgets.QFileDialog.getSaveFileName",
+            "PySide6.QtWidgets.QFileDialog.getSaveFileName",
             lambda *a, **k: (str(out), "CSV (*.csv)"),
         )
         view._on_export()
@@ -170,7 +170,7 @@ class TestExport:
         view, _ = _view_250(qapp)
         out = tmp_path / "alerts.json"
         monkeypatch.setattr(
-            "PyQt6.QtWidgets.QFileDialog.getSaveFileName",
+            "PySide6.QtWidgets.QFileDialog.getSaveFileName",
             lambda *a, **k: (str(out), "JSON (*.json)"),
         )
         view._on_export()
@@ -181,7 +181,7 @@ class TestExport:
     def test_export_cancel_no_file(self, qapp, monkeypatch):
         view, _ = _view_250(qapp)
         monkeypatch.setattr(
-            "PyQt6.QtWidgets.QFileDialog.getSaveFileName",
+            "PySide6.QtWidgets.QFileDialog.getSaveFileName",
             lambda *a, **k: ("", ""),
         )
         view._on_export()  # must not raise

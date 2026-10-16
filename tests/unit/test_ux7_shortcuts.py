@@ -5,10 +5,10 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from PyQt6.QtCore import Qt
-from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import (
-    QApplication, QDialog, QLineEdit, QMenu, QTableWidgetItem,
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import (
+    QApplication, QDialog, QLineEdit, QTableWidgetItem,
 )
 
 from soc_copilot.phase4.ui.alerts_view import AlertsView
@@ -60,7 +60,7 @@ def _trigger_shortcut(window, key_str):
     verify the shortcut exists with the right key and emit its `activated`
     signal directly (which exercises the real binding + slot).
     """
-    from PyQt6.QtGui import QKeySequence, QShortcut
+    from PySide6.QtGui import QKeySequence, QShortcut
     for sc in window.findChildren(QShortcut):
         if sc.key() == QKeySequence(key_str):
             assert sc.context() == Qt.ShortcutContext.WindowShortcut
@@ -288,15 +288,8 @@ class TestDetailsIpMenu:
         panel.filter_alerts_requested.connect(got["flt"].append)
         panel.show_logs_requested.connect(got["logs"].append)
 
-        # Trigger the menu builder directly at a point
-        captured = []
-        orig_exec = QMenu.exec
-        try:
-            QMenu.exec = lambda self_, *a: captured.append(self_) or 0
-            panel._show_ip_menu("45.67.89.10", panel.rect().center())
-        finally:
-            QMenu.exec = orig_exec
-        menu = captured[0]
+        # Build the menu without showing it (a shown QMenu blocks the test)
+        menu = panel._build_ip_menu("45.67.89.10")
         labels = [a.text() for a in menu.actions()]
         assert labels[:4] == [
             "Investigate", "Copy IP",

@@ -6,11 +6,11 @@ so state is always applied synchronously and callers/tests never have to
 wait for an animation to finish.
 """
 
-from PyQt6.QtCore import (
+from PySide6.QtCore import (
     QEasingCurve, QPropertyAnimation, QTimer, QVariantAnimation,
-    Qt, pyqtSignal,
+    Qt, Signal,
 )
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QApplication, QGraphicsOpacityEffect, QLabel, QWidget,
 )
 
@@ -168,7 +168,7 @@ class Toast(QLabel):
         "error": "toastError",
     }
 
-    dismissed = pyqtSignal()
+    dismissed = Signal()
 
     def __init__(self, parent: QWidget, message: str, kind: str = "info"):
         super().__init__(message, parent)

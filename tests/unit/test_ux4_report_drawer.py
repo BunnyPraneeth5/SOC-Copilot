@@ -4,7 +4,7 @@ from datetime import datetime
 from unittest.mock import Mock
 
 import pytest
-from PyQt6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from soc_copilot.mcp.models import (
     AbuseIPDBResult, AsnInfo, DnsInfo, GeoInfo, ReconResult,
@@ -188,7 +188,7 @@ class TestReportDrawer:
     def test_export_writes_file(self, drawer, tmp_path, monkeypatch):
         target = tmp_path / "out.md"
         monkeypatch.setattr(
-            "PyQt6.QtWidgets.QFileDialog.getSaveFileName",
+            "PySide6.QtWidgets.QFileDialog.getSaveFileName",
             staticmethod(lambda *a, **k: (str(target), "Markdown (*.md)")),
         )
         drawer.show_report(_rich_report())
@@ -204,8 +204,8 @@ class TestReportDrawer:
         assert drawer._current_report.severity == ThreatSeverity.UNKNOWN
 
     def test_esc_closes(self, drawer):
-        from PyQt6.QtGui import QKeyEvent
-        from PyQt6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+        from PySide6.QtCore import QEvent, Qt
         drawer.show_report(_rich_report())
         assert drawer.isVisible()
         ev = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)
@@ -223,7 +223,7 @@ class TestReportDrawer:
         drawer.show_report(_rich_report())
         ThemeManager.instance().set_theme("light")
         QApplication.processEvents()
-        from PyQt6.QtWidgets import QLabel
+        from PySide6.QtWidgets import QLabel
         sev = drawer._report_body.findChildren(QLabel, "sevBadge")
         mode = drawer._report_body.findChildren(QLabel, "modeBadge")
         meta = drawer._report_body.findChildren(QLabel, "reportMeta")
@@ -250,7 +250,7 @@ class TestReportDrawer:
         sb = drawer._report_scroll.verticalScrollBar()
         # content taller than viewport → scrollbar range appears
         assert sb.maximum() > 0
-        from PyQt6.QtWidgets import QLabel
+        from PySide6.QtWidgets import QLabel
         for child in drawer._report_body.findChildren(QLabel):
             # word-wrap labels: heightForWidth is the authoritative hint
             want = child.heightForWidth(child.width())

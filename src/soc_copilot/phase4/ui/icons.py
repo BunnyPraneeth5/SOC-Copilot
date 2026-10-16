@@ -14,10 +14,10 @@ Usage::
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QByteArray, QObject, QRectF, QSize, Qt
-from PyQt6.QtGui import QGuiApplication, QIcon, QPainter, QPixmap
-from PyQt6.QtSvg import QSvgRenderer
-from PyQt6.QtWidgets import QAbstractButton, QLabel
+from PySide6.QtCore import QByteArray, QObject, QRectF, QSize, Qt
+from PySide6.QtGui import QGuiApplication, QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QAbstractButton, QLabel
 
 from .theme import ThemeManager
 

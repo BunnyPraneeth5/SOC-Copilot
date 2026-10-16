@@ -1,8 +1,8 @@
 """Milestone 6b step 1: the pipeline graph widget is driven by a GraphSpec."""
 
 import pytest
-from PyQt6.QtCore import QSettings
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication
 
 from soc_copilot.phase4.controller.schemas import PIPELINE_STAGES, StageEvent
 from soc_copilot.phase4.ui.pipeline_graph import (

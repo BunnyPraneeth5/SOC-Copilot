@@ -8,10 +8,11 @@ from soc_copilot.core.logging import setup_logging, get_logger
 
 
 def install_excepthook(logger) -> None:
-    """Log unhandled exceptions instead of letting PyQt abort the app.
+    """Log unhandled exceptions, including those raised in Qt callbacks.
 
-    With the default hook, PyQt6 calls qFatal() when a slot or timer
-    callback raises, killing the whole process without a message.
+    PySide6 passes an exception from a slot or timer callback to
+    sys.excepthook and keeps running; this records it in the app log
+    instead of only printing it to a console the user never sees.
     """
     def hook(exc_type, exc, tb):
         if issubclass(exc_type, KeyboardInterrupt):
@@ -45,7 +46,7 @@ def main() -> int:
             print("See README.md for setup instructions.")
         
         # Launch UI
-        from PyQt6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication
         from soc_copilot.phase4.controller import AppController
         from soc_copilot.phase4.ui import MainWindow
         
