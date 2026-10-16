@@ -18,6 +18,7 @@ from soc_copilot.mcp.assistant_agent import (
     AssistantAnswer,
     build_assistant_context,
 )
+from soc_copilot.mcp.key_check import ERROR, KeyTestResult, check_key
 from soc_copilot.security.input_validator import validate_log_file
 
 
@@ -149,6 +150,35 @@ class AssistantWorker(QRunnable):
         self.signals.answered.emit(self.request_id, answer)
 
 
+class KeyTestSignals(QObject):
+    """Per-test signal carrier (Milestone 8)."""
+
+    finished = Signal(str, object)  # request_id, KeyTestResult
+
+
+class KeyTestWorker(QRunnable):
+    """Run one provider "Test key" call in a worker thread."""
+
+    def __init__(self, request_id: str, provider: str, key: str, model: str | None,
+                 signals: KeyTestSignals, checker: Callable = check_key) -> None:
+        super().__init__()
+        self.request_id = request_id
+        self.provider = provider
+        self._key = key
+        self.model = model
+        self.signals = signals
+        self._checker = checker
+
+    def run(self) -> None:
+        try:
+            result = asyncio.run(self._checker(self.provider, self._key, model=self.model))
+        except Exception:
+            # Never str(exc): it can contain the request URL and so the key
+            result = KeyTestResult(self.provider, ERROR, "The test failed unexpectedly.")
+        self._key = ""
+        self.signals.finished.emit(self.request_id, result)
+
+
 class ControllerBridge(QObject):
     """Adapter for UI to access AppController with file upload support and status reporting"""
 
@@ -159,12 +189,14 @@ class ControllerBridge(QObject):
     _resultArrived = Signal()  # internal: raw listener callback relay
     pipelineStageUpdated = Signal(object)  # StageEvent (Milestone 6a)
     assistantAnswered = Signal(str, object)  # request_id, AssistantAnswer (M7)
+    keyTestFinished = Signal(str, object)  # request_id, KeyTestResult (M8)
 
     def __init__(
         self,
         controller: AppController,
         orchestrator_factory: Optional[Callable[[], MCPOrchestrator]] = None,
         assistant_agent_factory: Optional[Callable[[], AssistantAgent]] = None,
+        key_checker: Optional[Callable] = None,
     ):
         super().__init__()
         self._controller = controller
@@ -173,6 +205,9 @@ class ControllerBridge(QObject):
         # None -> AssistantAgent, looked up per question
         self._assistant_agent_factory = assistant_agent_factory
         self._active_questions: dict[str, tuple] = {}
+        # None -> mcp.key_check.check_key (tests pass a fake)
+        self._key_checker = key_checker
+        self._active_key_tests: dict[str, dict] = {}
         self._permission_status = None
         self._sources_added = 0
         self._process_lock = threading.Lock()  # Serialize pipeline access
@@ -295,6 +330,30 @@ class ControllerBridge(QObject):
     def _on_assistant_answered(self, request_id: str, answer: AssistantAnswer) -> None:
         self._release(self._active_questions.pop(request_id, None))
         self.assistantAnswered.emit(request_id, answer)
+
+    def check_provider_key(self, provider: str, key: str, model: str | None = None) -> str:
+        """Test a provider key off the UI thread (Settings, Milestone 8).
+
+        Makes one real call (see ``mcp.key_check``) only because the user
+        asked; the result arrives as ``keyTestFinished(request_id, result)``.
+        The key is not stored by the bridge.
+        """
+        request_id = f"key-{uuid.uuid4().hex[:12]}"
+        signals = KeyTestSignals(self)  # owned by the bridge, see _release
+        worker = KeyTestWorker(request_id, provider, key, model, signals,
+                               self._key_checker or check_key)
+        signals.finished.connect(self._on_key_tested)
+        self._active_key_tests[request_id] = {"signals": signals, "worker": worker}
+        try:
+            QThreadPool.globalInstance().start(worker)
+        except Exception:
+            self._active_key_tests.pop(request_id, None)
+            raise
+        return request_id
+
+    def _on_key_tested(self, request_id: str, result: KeyTestResult) -> None:
+        self._release(self._active_key_tests.pop(request_id, None))
+        self.keyTestFinished.emit(request_id, result)
 
     @staticmethod
     def _release(job) -> None:
