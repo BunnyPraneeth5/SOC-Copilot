@@ -132,13 +132,23 @@ class AlertDetailsPanel(QWidget):
 
     def _clear_details(self):
         """Clear details panel"""
-        while self.details_layout.count():
-            item = self.details_layout.takeAt(0)
-            if item.widget():
-                w = item.widget()
+        self._clear_layout(self.details_layout)
+
+    @classmethod
+    def _clear_layout(cls, layout):
+        """Delete every widget in ``layout``, including those inside nested
+        row layouts; otherwise they stay on the page, unlaid out, and paint
+        over the next render."""
+        while layout.count():
+            item = layout.takeAt(0)
+            w = item.widget()
+            if w is not None:
                 w.hide()
                 w.setParent(None)
                 w.deleteLater()
+            elif item.layout() is not None:
+                cls._clear_layout(item.layout())
+                item.layout().deleteLater()
 
     def show_alert(
         self,
