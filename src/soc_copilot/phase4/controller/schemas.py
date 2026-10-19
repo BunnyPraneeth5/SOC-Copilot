@@ -62,6 +62,12 @@ class AlertSummary:
     reasoning: str
     suggested_action: str
 
+    def __post_init__(self):
+        # The ML ensemble gives reasoning as a list of sentences (and older
+        # versions stored it that way); everything downstream expects text.
+        if isinstance(self.reasoning, (list, tuple)):
+            self.reasoning = "\n".join(str(part) for part in self.reasoning)
+
 
 @dataclass
 class LogSummary:
