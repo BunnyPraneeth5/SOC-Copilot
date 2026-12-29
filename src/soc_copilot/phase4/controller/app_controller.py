@@ -25,6 +25,7 @@ from .schemas import (
     STAGE_FAILED,
     STAGE_SKIPPED,
 )
+from .json_events import FLOOD_EVENT, json_event_fields
 from .result_store import ResultStore
 
 from soc_copilot.core.logging import get_logger
@@ -44,6 +45,16 @@ PRIORITY_MEDIUM = "P2-Medium"
 # Cross-line brute-force aggregation parameters
 BRUTE_FORCE_WINDOW_SECONDS = 300
 BRUTE_FORCE_THRESHOLD = 5
+
+# Event types the text-log model was trained on (its EVENT_TYPE_MAP). It has
+# no useful opinion on anything else: between 22:00 and 05:00 it called every
+# unknown Windows event suspicious.
+TEXT_MODEL_EVENT_TYPES = frozenset(
+    {"UserLogin", "LoginAttempt", "FileExecution", "DataTransfer"}
+)
+
+# Seconds before the same target can raise another flood alert
+FLOOD_WINDOW_SECONDS = 300
 
 # Minimum overlap with the CICIDS feature order for a record to be routed
 # to the network-flow ML models.
@@ -118,6 +129,8 @@ class AppController:
         self._clock = time.monotonic
         self._failed_logins: dict = {}
         self._bf_alerted_until: dict = {}
+        # Flood alert cooldown per (target, blocked), see _aggregate_floods
+        self._flood_alerted_until: dict = {}
     
     def initialize(self):
         """Initialize analysis pipelines (network-flow ML + text log ML)"""
@@ -225,6 +238,7 @@ class AppController:
         # attempt formats)
         with self._stage(batch_id, "bf_correlate") as st:
             bf_agg_alerts = self._aggregate_failed_logins(raw_lines)
+            bf_agg_alerts += self._aggregate_floods(raw_lines)
             st["detail"] = f"{len(bf_agg_alerts)} alerts"
             st["data"] = {"alerts": len(bf_agg_alerts)}
 
@@ -483,6 +497,11 @@ class AppController:
                 and parsed.get("login_attempts", 0) < BRUTE_FORCE_THRESHOLD
             ):
                 continue
+
+            # Events the model never learned go to the rules instead
+            if not self._text_model_applies(parsed):
+                alerts.extend(self._rule_based_detect([line]))
+                continue
             
             try:
                 classification, confidence, class_probas = (
@@ -555,6 +574,17 @@ class AppController:
         
         return alerts
     
+    @staticmethod
+    def _text_model_applies(parsed: dict) -> bool:
+        """Whether the text model can judge this event: a type it was trained
+        on, or an unlabelled line naming both an .exe and a payload."""
+        if parsed.get("event_type") in TEXT_MODEL_EVENT_TYPES:
+            return True
+        if parsed.get("event_type"):
+            return False
+        text = parsed.get("file_text", parsed.get("raw_log", "")).lower()
+        return ".exe" in text and "payload" in text
+
     @staticmethod
     def _is_external_ip(ip: str) -> bool:
         """Check if an IP address is external (non-RFC1918)."""
@@ -762,6 +792,61 @@ class AppController:
                     suggested_action="Block source IP immediately and investigate compromised credentials",
                 ))
 
+        return alerts
+
+    def _aggregate_floods(self, lines: List[str]) -> List[AlertSummary]:
+        """One alert per flooded target, not one per flood log line.
+
+        A target stays quiet for FLOOD_WINDOW_SECONDS after an alert.
+        Blocked and unblocked floods are tracked apart, so a flood that
+        starts getting through still raises its own, higher alert.
+        """
+        floods: Dict[tuple, dict] = {}
+        for line in lines:
+            parsed = self._parse_raw_log(line)
+            if parsed.get("event_type") != FLOOD_EVENT:
+                continue
+            key = (parsed.get("dst_ip", ""), bool(parsed.get("blocked")))
+            flood = floods.setdefault(key, {"events": 0, "sources": {}, "rate": 0})
+            flood["events"] += 1
+            if parsed.get("src_ip"):
+                flood["sources"][parsed["src_ip"]] = True
+            flood["rate"] = max(flood["rate"], parsed.get("packets_per_second", 0))
+
+        alerts: List[AlertSummary] = []
+        now = self._clock()
+        for (target, blocked), flood in floods.items():
+            if now < self._flood_alerted_until.get((target, blocked), 0.0):
+                continue
+            self._flood_alerted_until[(target, blocked)] = now + FLOOD_WINDOW_SECONDS
+            sources = list(flood["sources"])
+            reasoning = (
+                f"Traffic flood against {target or 'an unknown target'}: "
+                f"{flood['events']} flood events from {len(sources)} source(s)"
+            )
+            if sources:
+                reasoning += f" ({', '.join(sources[:5])})"
+            if flood["rate"]:
+                reasoning += f", up to {flood['rate']:,} packets per second"
+            reasoning += ". The log says it was blocked." if blocked else "."
+            risk = 0.60 if blocked else 0.80
+            alerts.append(AlertSummary(
+                alert_id=f"RULE-DDOS-{uuid.uuid4().hex[:8]}",
+                priority=PRIORITY_MEDIUM if blocked else PRIORITY_HIGH,
+                classification="DDoS",
+                confidence=0.90,
+                anomaly_score=risk,
+                risk_score=risk,
+                source_ip=sources[0] if len(sources) == 1 else None,
+                destination_ip=target or None,
+                timestamp=datetime.now(),
+                reasoning=reasoning,
+                suggested_action=(
+                    "Confirm the block is holding and watch the target"
+                    if blocked
+                    else "Rate-limit or block the sources and check the target's availability"
+                ),
+            ))
         return alerts
 
     def _record_drift_inferences(self, results, alert_summaries) -> None:
@@ -1145,6 +1230,23 @@ class AppController:
             elif key == "new_role":
                 entry["new_role"] = value
         
+        # JSON logs carry the same facts under named fields
+        json_fields = json_event_fields(line)
+        if json_fields:
+            entry.update(json_fields)
+
+        # A login that is not marked as failed succeeded (Windows 4624, sshd
+        # "Accepted", UserLogin). The text model needs to know: without it,
+        # normal logins at night looked suspicious. Program names in a login
+        # event (e.g. services.exe) are not executed files.
+        if entry["event_type"] == "UserLogin":
+            entry["file_text"] = ""
+            entry["login_success"] = (
+                not entry["login_failed"]
+                and entry["login_attempts"] < BRUTE_FORCE_THRESHOLD
+                and not re.search(r"\bstatus=(fail|denied|error)", line, re.IGNORECASE)
+            )
+
         # Flag suspicious patterns based on thresholds
         if entry["login_attempts"] >= 5:
             entry["action"] = "brute_force"

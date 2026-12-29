@@ -32,6 +32,8 @@ Summary of the work since 0.2.0. Details, measurements and the reasons behind ea
 ### Detection
 - Network-flow features reach the models under their standardized names; CSV uploads now reach the ML pipeline.
 - CICIDS2017 web attacks mapped to BruteForce; anomaly scores calibrated against benign traffic.
+- Normal Windows events no longer raise "Suspicious" alerts at night: the text model only judges event types it was trained on, and the rules handle the rest (so additions to an administrators group alert again).
+- JSON logs are read by field name (flat or nested): failed logins, transfers of 100 MB or more to external addresses, and floods (one DDoS alert per target every 5 minutes) now raise alerts.
 - Confident attacks at medium risk raise a P2-Medium alert; uncertain Malware/Exfiltration guesses no longer raise P1 alerts.
 
 ### Reliability

@@ -103,11 +103,17 @@ class TextLogFeatureExtractor:
         is_external_dst = int(self.is_external_ip(dst_ip))
 
         # Feature 6-7: Malicious file indicators
-        has_exe = int(".exe" in action.lower() or ".exe" in raw_log.lower())
-        has_payload = int("payload" in raw_log.lower())
+        # (the parser sets file_text when the raw line would mislead)
+        file_text = parsed.get("file_text", raw_log).lower()
+        has_exe = int(".exe" in action.lower() or ".exe" in file_text)
+        has_payload = int("payload" in file_text)
 
         # Feature 8: Login success
-        login_success = int("success=true" in raw_log.lower() or "status=SUCCESS" in raw_log)
+        login_success = int(
+            bool(parsed.get("login_success"))
+            or "success=true" in raw_log.lower()
+            or "status=SUCCESS" in raw_log
+        )
 
         # Feature 9-10: Temporal features
         hour = 12  # default
