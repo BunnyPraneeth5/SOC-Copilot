@@ -56,7 +56,8 @@ To analyze live Windows Event Logs, SOC Copilot must run with administrator priv
 ```powershell
 # Option 1: Auto-elevation (recommended)
 python launch_ui.py
-# The app will automatically request UAC elevation
+# Switch on Settings -> System log ingestion (off by default), then press
+# "Run as Admin"; later starts request UAC elevation by themselves
 
 # Option 2: Elevated terminal
 # Right-click PowerShell → "Run as Administrator"
@@ -119,7 +120,7 @@ What `build_exe.py` checks:
 ### Current limitations of the executable
 
 - **Unsigned:** Windows SmartScreen shows "Windows protected your PC" (More info → Run anyway). On PCs with **Smart App Control** on, an unsigned exe can be blocked with no override; only code signing fixes that.
-- **Live Windows-log collection** needs administrator rights. The app asks for them (UAC prompt) only when Settings → System logs is on, after the restart that setting asks for. Declining continues without system logs.
+- **Live Windows-log collection** needs administrator rights. System logs are off by default, so a first start shows no prompt. After switching on Settings → System log ingestion, press **Run as Admin** in the banner; later starts ask by themselves (UAC prompt). Declining continues without system logs.
 - **Startup problems:** the exe has no console window; its startup messages are written to `%LOCALAPPDATA%\SOC Copilot\logs\launcher.log`.
 
 **Keys and data in the executable.** Testers add their own API keys in Settings → Providers (stored in Windows Credential Manager) or in `%LOCALAPPDATA%\SOC Copilot\.env`. The executable writes its alerts, logs, feedback, drift and governance data, the investigation cache and its settings to `%LOCALAPPDATA%\SOC Copilot`, so it also works when installed under `C:\Program Files`.
@@ -193,7 +194,7 @@ Key variables:
 
 Keys, the online-enrichment switch, the AI provider and its models can also be set in **Settings → Providers**; those values are saved in Windows Credential Manager (keys) and `%LOCALAPPDATA%\SOC Copilot\provider_settings.json`, and override `.env`. The app reads `.env` from the program/working folder first, then from `%LOCALAPPDATA%\SOC Copilot\.env`.
 
-System log ingestion is configured in `config/ingestion/system_logs.yaml` (`enabled`, `export_interval`), not in `.env`.
+System log ingestion is configured in `config/ingestion/system_logs.yaml` (`enabled`, off by default; `export_interval`), not in `.env`.
 
 ### YAML Configuration
 

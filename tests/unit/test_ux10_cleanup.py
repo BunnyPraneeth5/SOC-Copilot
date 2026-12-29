@@ -97,6 +97,7 @@ class TestPermissionBanner:
         controller = AppController(str(tmp_path / "models"))
         controller._pipeline = Mock()
         w = MainWindow(controller)
+        w._update_permission_banner(system_logs_on=True)
         w.resize(1500, 950)
         w.show()
         w._on_nav_changed(1)  # short page: plenty of spare height

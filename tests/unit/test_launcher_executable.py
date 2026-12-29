@@ -14,19 +14,20 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 import launch_ui  # noqa: E402
+from soc_copilot.core import elevation  # noqa: E402
 from soc_copilot.security import model_integrity  # noqa: E402
 
 # --- elevation -------------------------------------------------------------
 
 
 def test_elevation_command_from_source_passes_the_script():
-    program, params = launch_ui.elevation_command(["launch_ui.py", "--flag", "a b"], frozen=False)
+    program, params = elevation.elevation_command(["launch_ui.py", "--flag", "a b"], frozen=False)
     assert program == sys.executable
     assert params == subprocess.list2cmdline([os.path.abspath("launch_ui.py"), "--flag", "a b"])
 
 
 def test_elevation_command_frozen_passes_only_arguments():
-    program, params = launch_ui.elevation_command(
+    program, params = elevation.elevation_command(
         [r"C:\Apps\SOC Copilot\SOC Copilot.exe", "--flag"], frozen=True
     )
     assert program == sys.executable
@@ -34,7 +35,7 @@ def test_elevation_command_frozen_passes_only_arguments():
 
 
 def test_elevation_command_frozen_without_arguments_is_empty():
-    assert launch_ui.elevation_command(["SOC Copilot.exe"], frozen=True)[1] == ""
+    assert elevation.elevation_command(["SOC Copilot.exe"], frozen=True)[1] == ""
 
 
 def _system_logs(tmp_path, enabled):
@@ -73,8 +74,8 @@ class _Shell32:
 def _fake_windll(monkeypatch, result):
     shell = _Shell32(result)
     fake_ctypes = type("C", (), {"windll": type("W", (), {"shell32": shell})()})()
-    monkeypatch.setattr(launch_ui, "ctypes", fake_ctypes)
-    monkeypatch.setattr(launch_ui.sys, "platform", "win32")
+    monkeypatch.setattr(elevation, "ctypes", fake_ctypes)
+    monkeypatch.setattr(elevation.sys, "platform", "win32")
     return shell
 
 

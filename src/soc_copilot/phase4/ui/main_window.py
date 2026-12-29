@@ -13,6 +13,8 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QIcon, QPixmap, QPainter, QColor, QPen, QPolygonF, QFont
 from PySide6.QtCore import QPointF
 
+from soc_copilot.core.elevation import start_elevated_copy
+
 from .dashboard_v2 import Dashboard
 from .alerts_view import AlertsView
 from .alert_details import AlertDetailsPanel
@@ -385,12 +387,11 @@ class MainWindow(QMainWindow):
         self.killswitch_banner = KillSwitchBanner()
         content_layout.addWidget(self.killswitch_banner)
 
-        permission_status = self.bridge.get_permission_status()
-        if not permission_status.get("has_permission", True):
-            self.permission_banner = PermissionBanner(
-                "System log access requires Administrator privileges."
-            )
-            content_layout.addWidget(self.permission_banner)
+        # Shown while system logs are on but unreadable without admin rights
+        self.permission_banner = PermissionBanner(self.PERMISSION_MESSAGE)
+        self.permission_banner.action_requested.connect(self._run_as_admin)
+        self.permission_banner.hide()
+        content_layout.addWidget(self.permission_banner)
 
         # Stacked widget for navigation pages
         self.page_stack = QStackedWidget()
@@ -433,6 +434,10 @@ class MainWindow(QMainWindow):
         # Page 5: Settings
         self.config_panel = ConfigPanel(self.bridge)
         self.page_stack.addWidget(self.config_panel)
+        self.config_panel.system_logs_toggled.connect(self._update_permission_banner)
+        self._update_permission_banner(
+            self.config_panel.config_manager.get_system_logs_enabled()
+        )
 
         # Page stack + investigation report drawer in a horizontal splitter
         self.page_splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -648,6 +653,29 @@ class MainWindow(QMainWindow):
             self.alerts_view.set_priority_filter(priority)
 
         self.status_bar.showMessage(f"Showing {priority.title()} priority alerts", 2000)
+
+    PERMISSION_MESSAGE = "Reading Windows event logs needs administrator rights."
+
+    def _update_permission_banner(self, system_logs_on: bool) -> None:
+        has_permission = self.bridge.get_permission_status().get("has_permission", True)
+        self.permission_banner.set_message(self.PERMISSION_MESSAGE)
+        self.permission_banner.setVisible(bool(system_logs_on) and not has_permission)
+
+    def _run_as_admin(self) -> None:
+        """Restart elevated: Windows asks first, and this window closes only
+        once the elevated copy has started."""
+        self.permission_banner.set_busy(True)
+        try:
+            started = start_elevated_copy()
+        finally:
+            self.permission_banner.set_busy(False)
+        if started:
+            QApplication.quit()
+        else:
+            self.permission_banner.set_message(
+                "SOC Copilot was not restarted as administrator, so Windows "
+                "event logs stay off. Uploaded files are still analysed."
+            )
 
     def _open_settings_at(self, section: str):
         """Header chip clicked: open Settings scrolled to that section."""

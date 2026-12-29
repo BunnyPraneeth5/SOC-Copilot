@@ -296,7 +296,7 @@ In the dashboard, use the **Upload Logs** button to select log files for analysi
 
 ### Real-Time Monitoring (Windows Event Logs)
 
-Run the app as administrator (it asks for elevation) with `enabled: true` in `config/ingestion/system_logs.yaml`. Two PowerShell exporters write the Security and System event logs to `logs/system/`, the app analyses them in small batches, and the Dashboard shows a quiet "System logs: live" line (batches that raise alerts appear on the Pipeline graph). Closing the app stops the analysis and the exporters.
+Off by default. Switch on **Settings → System log ingestion**, then press **Run as Admin** in the banner (or restart the app and accept the Windows prompt). Two PowerShell exporters write the Security and System event logs to `logs/system/`, the app analyses them in small batches, and the Dashboard shows a quiet "System logs: live" line (batches that raise alerts appear on the Pipeline graph). Closing the app stops the analysis and the exporters.
 
 The ingestion layer can also tail files and watch directories; the desktop app currently uses it for Windows event logs only.
 

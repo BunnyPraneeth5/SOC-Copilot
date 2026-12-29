@@ -490,6 +490,12 @@ Embed an animated, real-time pipeline graph in the dashboard so analysts can see
   - **Admin rights only when needed:** UAC is requested only when system-log ingestion is on (the Settings toggle already says it needs admin and a restart). Declining continues without system logs. The elevated relaunch of the exe no longer passes its own path as an argument.
   - **Installer** (`installer/installer.iss`): no more writable `{app}\logs` folder (the app writes to `%LOCALAPPDATA%\SOC Copilot`); user data and saved keys are kept on uninstall.
 - **Verification:** 19 new tests (elevation command and decision, declined/accepted UAC, windowed output and structlog, bundled files in the spec, manifest, build hash check, self-test). Clean build of 298 MB; the exe's self-test passed all 7 checks; suite at 1398 passed, 7 skipped. The first build's self-test is what found the structlog and manifest bugs.
+- **Found by using the exe (29/12/2026), fixed:**
+  - Every Windows event between 22:00 and 05:00 raised a Suspicious alert: the text model judged event types it was never trained on. It now sees only its four types (`TEXT_MODEL_EVENT_TYPES`), the rules get the rest, and successful logins are passed to it as successful.
+  - JSON logs raised no text alerts: `phase4/controller/json_events.py` reads them by field name, with one DDoS alert per flooded target every 5 minutes.
+  - All Logs listed the lines behind text and rule alerts as Benign: each alert is now tied to its lines. Failed logins stored in an earlier batch, before their alert was raised, stay Benign.
+  - System logs were on in the bundled config, so the first start asked for admin rights: now off by default.
+  - The banner's "Run as Admin" was only text: it now restarts the app elevated (`core/elevation.py`).
 - **Left:** the exe and installer are unsigned (SmartScreen warning; blocked outright on PCs with Smart App Control on). Signing needs a code-signing certificate or a signing service. The CLI's other databases still use the folder it is run from.
 
 #### Backlog

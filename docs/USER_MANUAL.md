@@ -196,7 +196,7 @@ SOC Copilot/
 python launch_ui.py
 ```
 
-On Windows the app asks for administrator rights so it can read the Windows event logs; you can decline and still analyse uploaded files.
+Reading the Windows event logs is off by default. To use it, switch on **Settings → System log ingestion** and press **Run as Admin** in the banner; from then on the app asks for administrator rights when it starts. You can decline and still analyse uploaded files.
 
 | Page | What you can do |
 |------|-----------------|

@@ -42,6 +42,13 @@ PRIORITY_CRITICAL = "P0-Critical"
 PRIORITY_HIGH = "P1-High"
 PRIORITY_MEDIUM = "P2-Medium"
 
+# Risk level (as the ML ensemble names it) shown for lines behind an alert
+_RISK_BY_PRIORITY = {
+    PRIORITY_CRITICAL: "Critical",
+    PRIORITY_HIGH: "High",
+    PRIORITY_MEDIUM: "Medium",
+}
+
 # Cross-line brute-force aggregation parameters
 BRUTE_FORCE_WINDOW_SECONDS = 300
 BRUTE_FORCE_THRESHOLD = 5
@@ -129,8 +136,10 @@ class AppController:
         self._clock = time.monotonic
         self._failed_logins: dict = {}
         self._bf_alerted_until: dict = {}
+        self._bf_last_alert: Dict[str, AlertSummary] = {}
         # Flood alert cooldown per (target, blocked), see _aggregate_floods
         self._flood_alerted_until: dict = {}
+        self._flood_last_alert: Dict[tuple, AlertSummary] = {}
     
     def initialize(self):
         """Initialize analysis pipelines (network-flow ML + text log ML)"""
@@ -229,7 +238,14 @@ class AppController:
 
         # Run text log ML detection (falls back to rules if model unavailable)
         with self._stage(batch_id, "text_detect") as st:
-            text_log_alerts = self._text_log_ml_detect(raw_lines)
+            text_log_alerts = []
+            # Line index -> alert it belongs to, so the per-line log
+            # summaries (All Logs) say the same as the alerts
+            line_alerts: Dict[int, AlertSummary] = {}
+            for index, line in enumerate(raw_lines):
+                for alert in self._text_log_ml_detect([line]):
+                    text_log_alerts.append(alert)
+                    line_alerts[index] = alert
             engine = "text model" if self._text_log_classifier else "rules"
             st["detail"] = f"{engine}: {len(text_log_alerts)} alerts"
             st["data"] = {"alerts": len(text_log_alerts)}
@@ -237,8 +253,8 @@ class AppController:
         # Cross-line brute-force aggregation (syslog/Windows one-line-per-
         # attempt formats)
         with self._stage(batch_id, "bf_correlate") as st:
-            bf_agg_alerts = self._aggregate_failed_logins(raw_lines)
-            bf_agg_alerts += self._aggregate_floods(raw_lines)
+            bf_agg_alerts = self._aggregate_failed_logins(raw_lines, line_alerts)
+            bf_agg_alerts += self._aggregate_floods(raw_lines, line_alerts)
             st["detail"] = f"{len(bf_agg_alerts)} alerts"
             st["data"] = {"alerts": len(bf_agg_alerts)}
 
@@ -314,7 +330,17 @@ class AppController:
                 is_alert = r.requires_alert
                 src_ip = r.source_context.get("src_ip")
                 dst_ip = r.source_context.get("dst_ip")
-                
+
+            alert = line_alerts.get(i)
+            if alert is not None and not is_alert:
+                parsed = self._parse_raw_log(line)
+                cls = alert.classification
+                conf = alert.confidence
+                risk = _RISK_BY_PRIORITY.get(alert.priority, "Medium")
+                is_alert = True
+                src_ip = parsed.get("src_ip") or alert.source_ip
+                dst_ip = parsed.get("dst_ip") or alert.destination_ip
+
             log_id = f"LOG-{uuid.uuid4().hex[:8]}"
             log_summaries.append(LogSummary(
                 log_id=log_id,
@@ -732,18 +758,24 @@ class AppController:
 
         return alerts
 
-    def _aggregate_failed_logins(self, lines: List[str]) -> List[AlertSummary]:
+    def _aggregate_failed_logins(
+        self, lines: List[str], line_alerts: Optional[Dict[int, AlertSummary]] = None
+    ) -> List[AlertSummary]:
         """Cross-line brute-force aggregation.
 
         Real logs emit one line per failed login, so single-line rules
         never fire. This tracks failed logins per source IP over a sliding
         window and emits at most one alert per IP per window.
+
+        ``line_alerts`` receives the alert for each failed login of an
+        address that has a current alert, also when it was raised earlier.
         """
         alerts: List[AlertSummary] = []
+        failed_lines: Dict[str, List[int]] = {}
         now = self._clock()
         window = BRUTE_FORCE_WINDOW_SECONDS
 
-        for line in lines:
+        for index, line in enumerate(lines):
             parsed = self._parse_raw_log(line)
             if not parsed.get("login_failed"):
                 continue
@@ -755,6 +787,7 @@ class AppController:
             if parsed.get("login_attempts", 0) >= BRUTE_FORCE_THRESHOLD:
                 continue
 
+            failed_lines.setdefault(src_ip, []).append(index)
             entries = self._failed_logins.setdefault(src_ip, deque())
             entries.append((now, parsed.get("user", "") or "unknown"))
             while entries and now - entries[0][0] > window:
@@ -791,10 +824,18 @@ class AppController:
                     ),
                     suggested_action="Block source IP immediately and investigate compromised credentials",
                 ))
+                self._bf_last_alert[src_ip] = alerts[-1]
 
+        if line_alerts is not None:
+            for src_ip, indexes in failed_lines.items():
+                if now < self._bf_alerted_until.get(src_ip, 0.0):
+                    for index in indexes:
+                        line_alerts.setdefault(index, self._bf_last_alert[src_ip])
         return alerts
 
-    def _aggregate_floods(self, lines: List[str]) -> List[AlertSummary]:
+    def _aggregate_floods(
+        self, lines: List[str], line_alerts: Optional[Dict[int, AlertSummary]] = None
+    ) -> List[AlertSummary]:
         """One alert per flooded target, not one per flood log line.
 
         A target stays quiet for FLOOD_WINDOW_SECONDS after an alert.
@@ -802,13 +843,13 @@ class AppController:
         starts getting through still raises its own, higher alert.
         """
         floods: Dict[tuple, dict] = {}
-        for line in lines:
+        for index, line in enumerate(lines):
             parsed = self._parse_raw_log(line)
             if parsed.get("event_type") != FLOOD_EVENT:
                 continue
             key = (parsed.get("dst_ip", ""), bool(parsed.get("blocked")))
-            flood = floods.setdefault(key, {"events": 0, "sources": {}, "rate": 0})
-            flood["events"] += 1
+            flood = floods.setdefault(key, {"lines": [], "sources": {}, "rate": 0})
+            flood["lines"].append(index)
             if parsed.get("src_ip"):
                 flood["sources"][parsed["src_ip"]] = True
             flood["rate"] = max(flood["rate"], parsed.get("packets_per_second", 0))
@@ -822,7 +863,7 @@ class AppController:
             sources = list(flood["sources"])
             reasoning = (
                 f"Traffic flood against {target or 'an unknown target'}: "
-                f"{flood['events']} flood events from {len(sources)} source(s)"
+                f"{len(flood['lines'])} flood events from {len(sources)} source(s)"
             )
             if sources:
                 reasoning += f" ({', '.join(sources[:5])})"
@@ -847,6 +888,12 @@ class AppController:
                     else "Rate-limit or block the sources and check the target's availability"
                 ),
             ))
+            self._flood_last_alert[(target, blocked)] = alerts[-1]
+
+        if line_alerts is not None:
+            for key, flood in floods.items():
+                for index in flood["lines"]:
+                    line_alerts.setdefault(index, self._flood_last_alert[key])
         return alerts
 
     def _record_drift_inferences(self, results, alert_summaries) -> None:

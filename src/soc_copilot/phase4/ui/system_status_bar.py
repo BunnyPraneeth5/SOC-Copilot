@@ -8,7 +8,7 @@ matching section.
 """
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy
 
 from .components import icon_button
 from .icons import icon_label
@@ -146,6 +146,7 @@ class PermissionBanner(_Banner):
     """Warning banner for permission issues"""
 
     dismissed = Signal()
+    action_requested = Signal()  # "Run as Admin" clicked
 
     def __init__(self, message: str, icon: str = "alert-triangle"):
         super().__init__("alert-triangle", "warning", "warning_bg")
@@ -154,8 +155,10 @@ class PermissionBanner(_Banner):
         self._msg_label.setWordWrap(True)
         self._layout.addWidget(self._msg_label, 1)
 
-        self._action_btn = QLabel("Run as Admin")
+        self._action_btn = QPushButton("Run as Admin")
+        self._action_btn.setToolTip("Restart SOC Copilot with administrator rights")
         self._action_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._action_btn.clicked.connect(self.action_requested)
         self._layout.addWidget(self._action_btn)
 
         self._close_btn = icon_button("x", "Dismiss", "text_muted")
@@ -170,9 +173,19 @@ class PermissionBanner(_Banner):
             return
         self._msg_label.setStyleSheet(f"color: {p.text}; font-size: 12px;")
         self._action_btn.setStyleSheet(
-            f"color: {accent}; font-size: 12px; font-weight: 600; "
-            "text-decoration: underline; padding: 2px 8px;"
+            f"QPushButton {{ color: {accent}; background: transparent; "
+            f"border: 1px solid {accent}; border-radius: 4px; font-size: 12px; "
+            "font-weight: 600; padding: 3px 10px; }"
+            f"QPushButton:hover, QPushButton:focus {{ border: 2px solid {accent}; "
+            "padding: 2px 9px; }"
         )
+
+    def set_message(self, message: str) -> None:
+        self._msg_label.setText(message)
+
+    def set_busy(self, busy: bool) -> None:
+        """No second click while the Windows prompt is open."""
+        self._action_btn.setEnabled(not busy)
 
     def _dismiss(self):
         self.hide()

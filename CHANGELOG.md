@@ -21,6 +21,7 @@ Summary of the work since 0.2.0. Details, measurements and the reasons behind ea
 - `scripts/build_exe.py` checks the models against the hash manifest from training instead of rewriting it, and runs the new exe's `--self-test` (bundled files, model hashes, credential store, pipeline, main window) before reporting success.
 - The system-log exporter scripts are bundled, so the exe can analyse live Windows logs.
 - Administrator rights are requested only when system-log analysis is on; declining the prompt no longer closes the app.
+- System-log analysis is off by default, so a first start shows no administrator prompt. **Run as Admin** in the banner now restarts the app elevated; the banner shows only when system logs are on.
 
 ### Desktop app
 - Central theme (dark/light, colour-blind-safe severities, reduce motion), Feather icons, shared components.
@@ -34,6 +35,7 @@ Summary of the work since 0.2.0. Details, measurements and the reasons behind ea
 - CICIDS2017 web attacks mapped to BruteForce; anomaly scores calibrated against benign traffic.
 - Normal Windows events no longer raise "Suspicious" alerts at night: the text model only judges event types it was trained on, and the rules handle the rest (so additions to an administrators group alert again).
 - JSON logs are read by field name (flat or nested): failed logins, transfers of 100 MB or more to external addresses, and floods (one DDoS alert per target every 5 minutes) now raise alerts.
+- All Logs marks the log lines behind text, rule and brute-force alerts as alerts (they were listed as Benign).
 - Confident attacks at medium risk raise a P2-Medium alert; uncertain Malware/Exfiltration guesses no longer raise P1 alerts.
 
 ### Reliability

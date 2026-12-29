@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QGroupBox, QGridLayout, QPushButton, QComboBox, QCheckBox, QScrollArea,
     QSystemTrayIcon,
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 
 from soc_copilot.security.network import online_enrichment_enabled
@@ -118,6 +118,8 @@ class ConfigPanel(QWidget):
     - Restart Required warning when config changes
     - Read-only status indicators for system state
     """
+
+    system_logs_toggled = Signal(bool)  # saved; takes effect after a restart
 
     def __init__(self, bridge=None, project_root: Optional[Path] = None):
         super().__init__()
@@ -425,6 +427,7 @@ class ConfigPanel(QWidget):
             self._config_changed = True
             self.restart_warning.setVisible(True)
             self._update_logs_indicator(new_state)
+            self.system_logs_toggled.emit(new_state)
 
     def _update_logs_indicator(self, enabled: bool):
         """Update system logs status indicator"""

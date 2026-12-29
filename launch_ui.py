@@ -347,23 +347,6 @@ def is_admin() -> bool:
         return False
 
 
-def elevation_command(argv: list[str] | None = None, frozen: bool | None = None) -> tuple[str, str]:
-    """Program and parameter string that re-run this app elevated.
-
-    From source: ``python.exe "launch_ui.py" args``. The executable is
-    the program itself, so only the arguments are passed (passing its own
-    path as the first argument was a bug inherited from the source run).
-    """
-    from soc_copilot.core.paths import is_frozen
-
-    argv = list(sys.argv if argv is None else argv)
-    frozen = is_frozen() if frozen is None else frozen
-    args = argv[1:]
-    if not frozen:
-        args = [os.path.abspath(argv[0]), *args]
-    return sys.executable, subprocess.list2cmdline(args)
-
-
 def should_request_elevation(project_root: Path, data_dir: Path | None = None) -> bool:
     """Ask for admin rights only when they are needed: on Windows, not
     already elevated, and system-log ingestion switched on. Before, every
@@ -378,25 +361,14 @@ def request_admin_elevation() -> bool:
 
     If the user accepts, the elevated copy starts and this process exits.
     Returns False when elevation was declined or failed, so the caller can
-    carry on without system log access. ``ShellExecuteW`` reports a
-    declined prompt through its return value (<= 32), not an exception;
-    this process used to exit regardless, closing the app.
+    carry on without system log access.
     """
-    if sys.platform != "win32":
-        print("On Linux/macOS, re-run with: sudo python launch_ui.py")
-        return False
+    from soc_copilot.core.elevation import start_elevated_copy
 
     print("\nRequesting administrator privileges for system log access...")
-    try:
-        program, params = elevation_command()
-        result = ctypes.windll.shell32.ShellExecuteW(None, "runas", program, params, None, 1)
-    except Exception as e:
-        print(f"Elevation failed: {e}")
-        return False
-    if result <= 32:
-        print(f"Elevation declined or failed (code {result}).")
-        return False
-    sys.exit(0)  # The elevated copy runs the app
+    if start_elevated_copy():
+        sys.exit(0)  # The elevated copy runs the app
+    return False
 
 
 def redirect_output_when_windowed(data_dir: Path | None, log_path: Path | None = None) -> Path | None:
