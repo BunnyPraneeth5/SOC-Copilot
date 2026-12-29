@@ -725,7 +725,7 @@ pip install pyinstaller>=6.0.0
 python scripts/build_exe.py
 ```
 
-The app is built as `dist/SOC Copilot/SOC Copilot.exe`, with the trained models (`data/models/`) and `config/` bundled inside; train the models before building. Your `.env` and API keys are **not** included: testers add their own in Settings → Providers. The executable keeps its data in `%LOCALAPPDATA%\SOC Copilot`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#3-standalone-executable-pyinstaller) for its remaining limitations (unsigned; live Windows-log collection not bundled yet).
+The app is built as `dist/SOC Copilot/SOC Copilot.exe`, with the trained models (`data/models/`), `config/` and the system-log exporter scripts bundled inside; train the models before building. Your `.env` and API keys are **not** included: testers add their own in Settings → Providers. The executable keeps its data in `%LOCALAPPDATA%\SOC Copilot`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#3-standalone-executable-pyinstaller) for what the build checks (model hashes, a self-test of the built exe) and its remaining limitation (unsigned).
 
 ### Security Considerations
 - Run with **minimal required permissions** (least privilege)

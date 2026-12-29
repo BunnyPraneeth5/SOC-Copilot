@@ -64,12 +64,9 @@ Name: "startmenuicon"; Description: "Create Start Menu shortcut"; GroupDescripti
 ; Main application files from PyInstaller output
 Source: "..\dist\SOC Copilot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
-; Note: logs and data directories are created by [Dirs] section below
-
-[Dirs]
-; Ensure logs directory exists and is writable
-Name: "{app}\logs"; Permissions: users-modify
-Name: "{app}\logs\system"; Permissions: users-modify
+; The app writes nothing here: alerts, logs, settings and the investigation
+; cache go to %LOCALAPPDATA%\SOC Copilot (core.paths.data_root), so the
+; program folder can stay read-only, also under C:\Program Files.
 
 [Icons]
 ; Start menu shortcut
@@ -98,18 +95,10 @@ begin
   end;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
-begin
-  if CurStep = ssPostInstall then
-  begin
-    // Create logs directory if it doesn't exist
-    ForceDirectories(ExpandConstant('{app}\logs\system'));
-  end;
-end;
-
 [UninstallDelete]
-; Clean up logs on uninstall (optional - commented out to preserve user data)
-; Type: filesandordirs; Name: "{app}\logs"
+; User data in %LOCALAPPDATA%\SOC Copilot and saved API keys (Windows
+; Credential Manager, "SOC Copilot") are kept on uninstall, so a reinstall
+; finds them. Delete that folder and the credentials to remove them.
 
 [Messages]
 WelcomeLabel2=This will install [name/ver] on your computer.%n%nSOC Copilot is an offline Security Operations Center analysis tool with hybrid ML detection.%n%n⚠ This is a BETA release. Features may change in future versions.%n%nNo administrator privileges required for default installation.

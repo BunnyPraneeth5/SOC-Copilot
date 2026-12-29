@@ -9,6 +9,7 @@ Usage:
     python scripts/build_exe.py           # Full build
     python scripts/build_exe.py --clean   # Clean build (removes previous)
     python scripts/build_exe.py --dry-run # Validate only, no build
+    python scripts/build_exe.py --skip-self-test  # Do not start the built exe
 
 Output:
     dist/SOC Copilot/SOC Copilot.exe
@@ -75,6 +76,20 @@ def check_requirements(project_root: Path) -> bool:
     else:
         errors.append(f"Models directory not found: {models_dir}")
     
+    # Model hash manifest (written by the training scripts)
+    if (models_dir / "model_hashes.json").exists():
+        print("  [OK] Model hash manifest found")
+    else:
+        errors.append("Missing data/models/model_hashes.json (written by scripts/train_models.py)")
+
+    # System-log exporter scripts (bundled for live Windows-log analysis)
+    exporters_dir = project_root / "scripts" / "exporters"
+    for script in ("export_windows_security.ps1", "export_windows_system.ps1"):
+        if not (exporters_dir / script).exists():
+            errors.append(f"Missing exporter script: scripts/exporters/{script}")
+    if not any("exporter" in e for e in errors):
+        print("  [OK] System-log exporter scripts found")
+
     # Check config
     config_dir = project_root / "config"
     if config_dir.exists():
@@ -181,8 +196,14 @@ def verify_build(project_root: Path) -> bool:
     config_bundled = (internal_dir / "config").exists()
     models_bundled = (internal_dir / "data" / "models").exists()
     
-    print(f"  [OK] Config bundled: {config_bundled}")
-    print(f"  [OK] Models bundled: {models_bundled}")
+    exporters_bundled = (internal_dir / "scripts" / "exporters" / "export_windows_security.ps1").exists()
+    ok = True
+    for label, present in (("Config", config_bundled), ("Models", models_bundled),
+                           ("Exporter scripts", exporters_bundled)):
+        print(f"  [{'OK' if present else 'FAIL'}] {label} bundled: {present}")
+        ok = ok and present
+    if not ok:
+        return False
     
     # Calculate total distribution size
     total_size = sum(f.stat().st_size for f in dist_dir.rglob("*") if f.is_file())
@@ -225,59 +246,76 @@ MIT License
         print(f"  [OK] Created {version_file.name}")
 
 
-def generate_model_hashes(project_root: Path):
-    """Generate SHA-256 integrity hashes for ML model files"""
-    print("\nGenerating model integrity hashes...")
-    
-    models_dir = project_root / "data" / "models"
-    if not models_dir.exists():
-        print("  [SKIP] Models directory not found, skipping hash generation")
-        return
-    
-    try:
-        # Add src to path for import
-        sys.path.insert(0, str(project_root / "src"))
-        from soc_copilot.security.model_integrity import save_manifest
-        
-        manifest_path = save_manifest(models_dir)
-        print(f"  [OK] Model integrity manifest saved: {manifest_path.name}")
-    except ImportError:
-        print("  [SKIP] Security module not available, using fallback hash generation")
-        _fallback_generate_hashes(models_dir)
-    except Exception as e:
-        print(f"  [WARNING] Hash generation failed: {e}")
+def verify_model_hashes(project_root: Path) -> bool:
+    """Check the models against data/models/model_hashes.json before bundling.
+
+    The manifest is written by the training scripts (``update_manifest``).
+    The build used to regenerate it from whatever files were present, which
+    re-approved modified models and dropped entries it did not know about
+    (anomaly_calibration.json), so the built app refused to load them.
+    """
+    print("\nVerifying model integrity hashes...")
+    sys.path.insert(0, str(project_root / "src"))
+    from soc_copilot.security.model_integrity import verify_models
+
+    result = verify_models(project_root / "data" / "models", strict=True)
+    if not result.is_valid:
+        print(f"  [FAIL] {result.error or 'hash mismatch'}")
+        for name in result.failed_files:
+            print(f"    changed since training: {name}")
+        for name in result.missing_files:
+            print(f"    missing: {name}")
+        print("  Retrain (scripts/train_models.py) or re-run the script that wrote the file.")
+        return False
+    print(f"  [OK] {len(result.verified_files)} model files match the manifest")
+    return True
 
 
-def _fallback_generate_hashes(models_dir: Path):
-    """Fallback hash generation without security module"""
-    import hashlib
+def run_self_test(project_root: Path) -> bool:
+    """Start the built exe with --self-test (no window) and show its report.
+
+    The exe checks its bundled files, model hashes, the credential store,
+    the pipeline with the real models and the main window offscreen. It
+    uses a temporary data folder, so the user's own data is not touched.
+    """
     import json
-    
-    manifest = {"algorithm": "sha256", "files": {}}
-    
-    for filepath in models_dir.iterdir():
-        if filepath.suffix in (".joblib", ".json") and filepath.name != "model_hashes.json":
-            hasher = hashlib.sha256()
-            with open(filepath, "rb") as f:
-                while True:
-                    data = f.read(65536)
-                    if not data:
-                        break
-                    hasher.update(data)
-            manifest["files"][filepath.name] = hasher.hexdigest()
-            print(f"  [OK] Hashed: {filepath.name}")
-    
-    manifest_path = models_dir / "model_hashes.json"
-    with open(manifest_path, "w") as f:
-        json.dump(manifest, f, indent=2)
-    
-    print(f"  [OK] Manifest saved: {manifest_path.name}")
+    import tempfile
+
+    print("\nRunning the executable's self-test...")
+    exe_path = project_root / "dist" / "SOC Copilot" / "SOC Copilot.exe"
+    with tempfile.TemporaryDirectory(prefix="soc_copilot_build_") as tmp:
+        report_path = Path(tmp) / "self_test.json"
+        env = {k: v for k, v in os.environ.items() if not k.startswith("SOC_COPILOT_")}
+        env["SOC_COPILOT_DATA_DIR"] = str(Path(tmp) / "data")
+        env["QT_QPA_PLATFORM"] = "offscreen"
+        try:
+            proc = subprocess.run([str(exe_path), "--self-test", str(report_path)],
+                                  env=env, timeout=300)
+        except subprocess.TimeoutExpired:
+            print("  [FAIL] Self-test did not finish within 5 minutes")
+            return False
+        if not report_path.exists():
+            print(f"  [FAIL] No self-test report (exit code {proc.returncode})")
+            log = report_path.with_suffix(".log")
+            if log.exists():
+                print(log.read_text(encoding="utf-8", errors="replace")[-3000:])
+            return False
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    for name, check in report["checks"].items():
+        mark = "[OK]  " if check["ok"] else "[FAIL]"
+        detail = f" - {check['detail']}" if check["detail"] else ""
+        print(f"  {mark} {name}{detail}")
+        if not check["ok"] and check.get("trace"):
+            print("        " + check["trace"].replace("\n", "\n        "))
+    return bool(report["ok"])
 
 
 def main():
     parser = argparse.ArgumentParser(description="Build SOC Copilot executable")
     parser.add_argument("--clean", action="store_true", help="Clean build (remove previous)")
     parser.add_argument("--dry-run", action="store_true", help="Validate only, no build")
+    parser.add_argument("--skip-self-test", action="store_true",
+                        help="Do not run the built exe's self-test")
     args = parser.parse_args()
     
     project_root = get_project_root()
@@ -297,8 +335,9 @@ def main():
     if args.clean:
         clean_build(project_root)
     
-    # Generate model integrity hashes before build
-    generate_model_hashes(project_root)
+    # The models must match the manifest written at training time
+    if not verify_model_hashes(project_root):
+        sys.exit(1)
     
     # Build
     if not run_pyinstaller(project_root):
@@ -310,6 +349,13 @@ def main():
     
     # Create version file
     create_version_file(project_root)
+
+    # Start the exe once without a window to prove it runs
+    if args.skip_self_test:
+        print("\n[SKIP] Self-test (--skip-self-test)")
+    elif not run_self_test(project_root):
+        print("\n[FAIL] The executable built but failed its self-test")
+        sys.exit(1)
     
     print("\n" + "=" * 60)
     print("[OK] BUILD SUCCESSFUL")

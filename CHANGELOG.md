@@ -16,6 +16,12 @@ Summary of the work since 0.2.0. Details, measurements and the reasons behind ea
 - API keys stored in Windows Credential Manager (masked on screen, never logged); provider settings in `%LOCALAPPDATA%\SOC Copilot\provider_settings.json`; both override `.env`.
 - The executable writes all its data to `%LOCALAPPDATA%\SOC Copilot` and reads a `.env` there; running from source keeps the project folder.
 
+### Executable build (Milestone 9)
+- The built exe loads its models: a crash from logging without a console is fixed, and its startup messages go to `logs\launcher.log` in the user folder.
+- `scripts/build_exe.py` checks the models against the hash manifest from training instead of rewriting it, and runs the new exe's `--self-test` (bundled files, model hashes, credential store, pipeline, main window) before reporting success.
+- The system-log exporter scripts are bundled, so the exe can analyse live Windows logs.
+- Administrator rights are requested only when system-log analysis is on; declining the prompt no longer closes the app.
+
 ### Desktop app
 - Central theme (dark/light, colour-blind-safe severities, reduce motion), Feather icons, shared components.
 - Live Pipeline graph on the dashboard with packet animation and replay of the last 20 runs.

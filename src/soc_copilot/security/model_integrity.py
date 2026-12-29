@@ -30,6 +30,7 @@ REQUIRED_MODEL_FILES = [
 
 OPTIONAL_MODEL_FILES = [
     "text_log_rf_v1.joblib",
+    "anomaly_calibration.json",
 ]
 
 

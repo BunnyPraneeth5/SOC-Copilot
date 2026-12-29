@@ -104,7 +104,12 @@ python scripts/build_exe.py
 # Optional installer (needs Inno Setup): python scripts/build_installer.py
 ```
 
-The build bundles Python, PySide6, the ML libraries, `config/`, `assets/` and the trained models from `data/models/`. It never includes `.env` or your API keys.
+The build bundles Python, PySide6, the ML libraries, `config/`, `assets/`, the system-log exporter scripts (`scripts/exporters/`) and the trained models from `data/models/`. It never includes `.env` or your API keys.
+
+What `build_exe.py` checks:
+
+- **Before building:** the models must match `data/models/model_hashes.json`, which the training scripts write. The build never rewrites that file: a model changed since training stops the build ("changed since training") instead of being approved silently.
+- **After building:** it starts the new exe once with `--self-test` (no window, a temporary data folder) and prints the result of each check: bundled exporter scripts and config, model hashes, the Windows Credential Manager backend, loading the pipeline with the real models, and building the main window. A failed check fails the build. `--skip-self-test` turns this off. You can run the check by hand: `"dist\SOC Copilot\SOC Copilot.exe" --self-test report.json`.
 
 ### Deploy
 
@@ -114,7 +119,8 @@ The build bundles Python, PySide6, the ML libraries, `config/`, `assets/` and th
 ### Current limitations of the executable
 
 - **Unsigned:** Windows SmartScreen shows "Windows protected your PC" (More info → Run anyway). On PCs with **Smart App Control** on, an unsigned exe can be blocked with no override; only code signing fixes that.
-- **Live Windows-log collection:** the build does not bundle the exporter scripts (`scripts/exporters/`) yet, so the executable analyses uploaded files only.
+- **Live Windows-log collection** needs administrator rights. The app asks for them (UAC prompt) only when Settings → System logs is on, after the restart that setting asks for. Declining continues without system logs.
+- **Startup problems:** the exe has no console window; its startup messages are written to `%LOCALAPPDATA%\SOC Copilot\logs\launcher.log`.
 
 **Keys and data in the executable.** Testers add their own API keys in Settings → Providers (stored in Windows Credential Manager) or in `%LOCALAPPDATA%\SOC Copilot\.env`. The executable writes its alerts, logs, feedback, drift and governance data, the investigation cache and its settings to `%LOCALAPPDATA%\SOC Copilot`, so it also works when installed under `C:\Program Files`.
 - **Licences:** PySide6 is LGPL-licensed; keep the bundled Qt libraries as separate files (the folder build does) and include its licence notice when distributing.

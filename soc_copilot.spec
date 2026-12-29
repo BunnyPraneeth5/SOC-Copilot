@@ -14,8 +14,6 @@ Output:
     dist/SOC Copilot/SOC Copilot.exe
 """
 
-# -*- mode: python ; coding: utf-8 -*-
-
 import os
 from pathlib import Path
 
@@ -24,6 +22,7 @@ src_path = project_root / 'src'
 config_path = project_root / 'config'
 models_path = project_root / 'data' / 'models'
 assets_path = project_root / 'assets'
+exporters_path = project_root / 'scripts' / 'exporters'
 
 a = Analysis(
     ['launch_ui.py'],
@@ -33,6 +32,10 @@ a = Analysis(
         (str(config_path), 'config'),
         (str(models_path), 'data/models'),
         (str(assets_path), 'assets'),
+        # PowerShell exporters for live Windows-log analysis (launch_ui.py
+        # starts them from <bundle>/scripts/exporters when system logs are on)
+        (str(exporters_path / 'export_windows_security.ps1'), 'scripts/exporters'),
+        (str(exporters_path / 'export_windows_system.ps1'), 'scripts/exporters'),
     ],
     hiddenimports=[
         # PySide6
@@ -65,6 +68,12 @@ a = Analysis(
         'httpx',
         'ipwhois',
         'diskcache',
+
+        # API keys in Windows Credential Manager (keyring picks its backend
+        # through entry points, which PyInstaller cannot follow)
+        'keyring',
+        'keyring.backends.Windows',
+        'win32ctypes.core.ctypes',
 
         # Windows Event Logs
         'Evtx',

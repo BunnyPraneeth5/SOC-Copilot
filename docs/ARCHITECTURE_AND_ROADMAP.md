@@ -313,7 +313,7 @@ SOC Copilot is moving from a purely reactive analysis tool to an active investig
 
 ### 7. Milestone Roadmap (1-4 Week Sprint)
 
-Milestones 1–8 (with 5b, 6a and 6b) are done.
+Milestones 1–9 (with 5b, 6a and 6b) are done.
 
 #### Milestone 1: Reputation and Shodan Agent Implementation — ✅ Done (05/07/2026)
 
@@ -477,6 +477,20 @@ Embed an animated, real-time pipeline graph in the dashboard so analysts can see
   - **Per-user data** (`core/paths.py` `data_root()`): the executable writes alerts, drift, feedback, governance, logs and exporter output, the investigation cache, the `.kill` file and the system-log on/off choice to `%LOCALAPPDATA%\SOC Copilot`; a source checkout keeps the project folder; `SOC_COPILOT_DATA_DIR` overrides both. The exporters get the full output path, and relative system-log paths resolve against the data folder. The launcher no longer requires a `src/` folder when frozen.
 - **Verification:** 13 + 18 + 24 + 5 + 22 + 12 + 7 new tests (in-memory key store and temp user folder for every test, simulated providers, no network); a dummy round trip through the real Credential Manager under a separate service name; 450 stress rounds of background Test key; headless screenshots of the Providers card and dialogs in dark and light; suite at 1376 passed, 7 skipped. Live check on 17/10/2026, one real Test key per provider with the keys from `.env` (each answered in under 2 s): Shodan, AbuseIPDB (1 daily check), VirusTotal (1 daily lookup) and NVIDIA NIM (81 models, 1-token request) reported *Key works*; OpenRouter's placeholder key was *Key rejected (HTTP 401)*. NVIDIA's model list also answered without any key (HTTP 200, 81 models), confirming that listing models alone cannot prove a key.
 - **Left for the executable step:** the build does not bundle the system-log exporter scripts yet, and the executable is unsigned. The CLI's other databases still use the folder it is run from.
+
+#### Milestone 9: Executable Build — ✅ Done (04/12/2026)
+
+- **Goal:** A `dist/SOC Copilot/SOC Copilot.exe` that starts, loads the models and can run live Windows-log analysis, with a build that proves it before anyone receives it.
+- **Found on the first real build** (none had been made since the PySide6 switch): the exe built but could not load its models. structlog keeps the `sys.stdout` it sees at import, which is `None` in a windowed exe, and every model load died with "cannot create weak reference to 'NoneType' object". `build_exe.py` also regenerated `model_hashes.json` from whatever files were present: that re-approved modified models and dropped `anomaly_calibration.json`, so the pipeline refused to start from source as well as in the exe. The launcher asked for admin rights (UAC) on every start, and declining the prompt closed the app, because `ShellExecuteW` reports a refusal through its return value, not an exception.
+- **Implemented:**
+  - **Self-test** (`launch_ui.py --self-test REPORT.json`): checks the bundled exporter scripts and config, the model hashes, the Credential Manager backend, the pipeline with the real models and the main window (offscreen), with a temporary data folder; JSON report, exit code 0 when all pass. `build_exe.py` runs it on the new exe and fails the build on any failed check (`--skip-self-test` to skip).
+  - **Model hashes:** the build verifies the models against the manifest the training scripts write, and stops on a mismatch, instead of rewriting it. `anomaly_calibration.json` added to the manifest's optional files.
+  - **Windowed output:** the exe writes its startup messages to `logs/launcher.log` in the data folder, and structlog is pointed at that stream.
+  - **Exporters bundled:** `scripts/exporters/*.ps1` are in the build where the launcher looks for them; the build fails if they are missing. The keyring Windows backend is a hidden import.
+  - **Admin rights only when needed:** UAC is requested only when system-log ingestion is on (the Settings toggle already says it needs admin and a restart). Declining continues without system logs. The elevated relaunch of the exe no longer passes its own path as an argument.
+  - **Installer** (`installer/installer.iss`): no more writable `{app}\logs` folder (the app writes to `%LOCALAPPDATA%\SOC Copilot`); user data and saved keys are kept on uninstall.
+- **Verification:** 19 new tests (elevation command and decision, declined/accepted UAC, windowed output and structlog, bundled files in the spec, manifest, build hash check, self-test). Clean build of 298 MB; the exe's self-test passed all 7 checks; suite at 1398 passed, 7 skipped. The first build's self-test is what found the structlog and manifest bugs.
+- **Left:** the exe and installer are unsigned (SmartScreen warning; blocked outright on PCs with Smart App Control on). Signing needs a code-signing certificate or a signing service. The CLI's other databases still use the folder it is run from.
 
 #### Backlog
 

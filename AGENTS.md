@@ -9,6 +9,7 @@
 - Full suite (~3 min): `venv/Scripts/python.exe scripts/run_tests_batched.py` (fresh process per batch, offscreen Qt). A single `QT_QPA_PLATFORM=offscreen venv/Scripts/python.exe -m pytest tests/ -q -o addopts=""` also works but takes 15-50 min, because leftover widgets make every theme switch slower.
 - `tests/conftest.py` strips `SOC_COPILOT_*` env vars per test, points `SOC_COPILOT_DATA_DIR` at a temp folder and swaps the credential store for an in-memory one (`memory_keyring`); don't rely on `.env`, real saved keys or the project's data folders in tests.
 - `tests/conftest.py` fails a test when an exception escapes a Qt callback (slot, timer, signal). PySide6 only logs such errors and keeps running, so this guard is what catches them.
+- Executable: `venv/Scripts/python.exe scripts/build_exe.py` (5-15 min) builds `dist/SOC Copilot/` and then runs the exe's `--self-test`; a failed check fails the build. The build verifies `data/models/model_hashes.json` and never rewrites it.
 - Integration tests in `tests/integration/test_pipeline.py` use the local trained models in `data/models/` (gitignored); they need a valid `data/models/model_hashes.json`.
 
 ## Conventions

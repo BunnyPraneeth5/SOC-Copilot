@@ -13,6 +13,11 @@ sys.path.insert(0, str(project_root / "src"))
 sys.path.insert(0, str(project_root))
 
 
+def bundled_models_dir(project_root: Path) -> Path:
+    """The trained models shipped with the program (read-only)."""
+    return project_root / "data" / "models"
+
+
 def check_required_permissions(data_dir: Path) -> bool:
     """Check write access to the data folder (core.paths.data_root) before startup"""
     required_dirs = [
@@ -164,7 +169,7 @@ def main():
             sys.exit(1)
         
         # Check and prepare models directory
-        models_dir = project_root / "data" / "models"
+        models_dir = bundled_models_dir(project_root)
         models_available = False
         
         if not models_dir.exists():
@@ -342,27 +347,207 @@ def is_admin() -> bool:
         return False
 
 
-def request_admin_elevation():
-    """Re-launch the current script with UAC elevation (Windows).
-    
-    If on Windows and not admin, triggers the UAC prompt.
-    If accepted, the current process exits and a new elevated process starts.
+def elevation_command(argv: list[str] | None = None, frozen: bool | None = None) -> tuple[str, str]:
+    """Program and parameter string that re-run this app elevated.
+
+    From source: ``python.exe "launch_ui.py" args``. The executable is
+    the program itself, so only the arguments are passed (passing its own
+    path as the first argument was a bug inherited from the source run).
+    """
+    from soc_copilot.core.paths import is_frozen
+
+    argv = list(sys.argv if argv is None else argv)
+    frozen = is_frozen() if frozen is None else frozen
+    args = argv[1:]
+    if not frozen:
+        args = [os.path.abspath(argv[0]), *args]
+    return sys.executable, subprocess.list2cmdline(args)
+
+
+def should_request_elevation(project_root: Path, data_dir: Path | None = None) -> bool:
+    """Ask for admin rights only when they are needed: on Windows, not
+    already elevated, and system-log ingestion switched on. Before, every
+    start showed a UAC prompt even with system logs off."""
+    if sys.platform != "win32" or is_admin():
+        return False
+    return system_log_ingestion_enabled(project_root, data_dir)
+
+
+def request_admin_elevation() -> bool:
+    """Re-launch the app with UAC elevation (Windows).
+
+    If the user accepts, the elevated copy starts and this process exits.
+    Returns False when elevation was declined or failed, so the caller can
+    carry on without system log access. ``ShellExecuteW`` reports a
+    declined prompt through its return value (<= 32), not an exception;
+    this process used to exit regardless, closing the app.
     """
     if sys.platform != "win32":
         print("On Linux/macOS, re-run with: sudo python launch_ui.py")
-        return
-    
+        return False
+
     print("\nRequesting administrator privileges for system log access...")
     try:
-        script = os.path.abspath(sys.argv[0])
-        params = " ".join(sys.argv[1:])
-        ctypes.windll.shell32.ShellExecuteW(
-            None, "runas", sys.executable, f'"{script}" {params}', None, 1
-        )
-        sys.exit(0)  # Exit current non-elevated process
+        program, params = elevation_command()
+        result = ctypes.windll.shell32.ShellExecuteW(None, "runas", program, params, None, 1)
     except Exception as e:
         print(f"Elevation failed: {e}")
-        print("Continuing without system log access.")
+        return False
+    if result <= 32:
+        print(f"Elevation declined or failed (code {result}).")
+        return False
+    sys.exit(0)  # The elevated copy runs the app
+
+
+def redirect_output_when_windowed(data_dir: Path | None, log_path: Path | None = None) -> Path | None:
+    """The executable has no console (sys.stdout is None): write the
+    launcher's messages to ``log_path`` (default logs/launcher.log in the
+    data folder) so a failed start leaves a trace. Returns the log path, or
+    None when there is a console.
+
+    structlog keeps the ``sys.stdout`` it saw when it was imported, which
+    is None in the executable; its loggers then crashed while loading the
+    models ("cannot create weak reference to 'NoneType' object"). It is
+    pointed at the new stream here.
+    """
+    if sys.stdout is not None and sys.stderr is not None:
+        return None
+    log_path = Path(log_path) if log_path else Path(data_dir) / "logs" / "launcher.log"
+    try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        stream = open(log_path, "w", encoding="utf-8", errors="replace", buffering=1)
+    except OSError:
+        stream = open(os.devnull, "w", encoding="utf-8")
+        log_path = None
+    if sys.stdout is None:
+        sys.stdout = stream
+    if sys.stderr is None:
+        sys.stderr = stream
+    try:
+        import structlog
+        structlog.configure(logger_factory=structlog.PrintLoggerFactory(file=sys.stdout))
+    except Exception:
+        pass
+    return log_path
+
+
+EXPORTER_SCRIPTS = (
+    ("Security", Path("scripts") / "exporters" / "export_windows_security.ps1"),
+    ("System", Path("scripts") / "exporters" / "export_windows_system.ps1"),
+)
+
+
+def run_self_test(project_root: Path, report_path: Path) -> int:
+    """Check a build without showing the UI (``--self-test REPORT.json``).
+
+    Runs the parts that break when files or hidden imports are missing from
+    the executable: bundled files, model hashes, the credential store, the
+    pipeline with the real models and the main window (offscreen). Writes a
+    JSON report and returns 0 when every check passed. Uses a temporary
+    folder for the alert database; nothing is written to the user's data.
+    """
+    import json
+    import tempfile
+    import traceback
+
+    checks: dict[str, dict] = {}
+
+    def check(name, fn):
+        try:
+            detail = fn()
+            checks[name] = {"ok": True, "detail": "" if detail is None else str(detail)}
+        except Exception as e:
+            checks[name] = {
+                "ok": False,
+                "detail": f"{type(e).__name__}: {e}",
+                "trace": traceback.format_exc(limit=5),
+            }
+
+    def paths():
+        from soc_copilot.core.paths import data_root, is_frozen
+
+        return f"frozen={is_frozen()} data_root={data_root(create=False)}"
+
+    def exporters():
+        missing = [str(p) for _, p in EXPORTER_SCRIPTS if not (project_root / p).is_file()]
+        if missing:
+            raise FileNotFoundError(", ".join(missing))
+
+    def config():
+        path = system_log_config_path(project_root)
+        if not Path(path).is_file():
+            raise FileNotFoundError(path)
+        return path
+
+    models_dir = bundled_models_dir(project_root)
+
+    def models():
+        from soc_copilot.security.model_integrity import verify_models
+
+        result = verify_models(models_dir, strict=True)
+        if not result.is_valid:
+            raise RuntimeError(
+                result.error or f"failed={result.failed_files} missing={result.missing_files}"
+            )
+        return f"{len(result.verified_files)} files verified"
+
+    def credential_store():
+        import keyring
+
+        from soc_copilot.security.api_keys import store_available
+
+        backend = type(keyring.get_keyring()).__module__
+        if not store_available():
+            raise RuntimeError(f"no usable credential store ({backend})")
+        return backend
+
+    state: dict = {}
+    tmp = tempfile.TemporaryDirectory(prefix="soc_copilot_selftest_")
+
+    def pipeline():
+        from soc_copilot.phase4.controller import AppController
+
+        controller = AppController(str(models_dir), results_db=Path(tmp.name) / "results.db")
+        controller.initialize()
+        state["controller"] = controller
+
+    def ui():
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+
+        from soc_copilot.phase4.ui import MainWindow
+        from soc_copilot.phase4.ui.theme import ThemeManager
+
+        app = QApplication.instance() or QApplication(sys.argv[:1])
+        ThemeManager.instance().apply(app)
+        if "controller" not in state:
+            raise RuntimeError("skipped: pipeline check failed")
+        window = MainWindow(state["controller"])
+        window.show()
+        app.processEvents()
+        window.close()
+        app.processEvents()
+
+    for name, fn in [
+        ("paths", paths),
+        ("exporter_scripts", exporters),
+        ("system_log_config", config),
+        ("models", models),
+        ("credential_store", credential_store),
+        ("pipeline", pipeline),
+        ("main_window", ui),
+    ]:
+        check(name, fn)
+
+    ok = all(c["ok"] for c in checks.values())
+    report = {"ok": ok, "checks": checks}
+    Path(report_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(report_path).write_text(json.dumps(report, indent=2), encoding="utf-8")
+    try:
+        tmp.cleanup()
+    except OSError:
+        pass  # SQLite may still hold the file on Windows; it is a temp folder
+    return 0 if ok else 1
 
 
 def start_system_log_exporters(project_root: Path, data_dir: Path | None = None) -> list:
@@ -375,10 +560,7 @@ def start_system_log_exporters(project_root: Path, data_dir: Path | None = None)
         List of subprocess.Popen objects for cleanup
     """
     processes = []
-    exporters = [
-        ("Security", project_root / "scripts" / "exporters" / "export_windows_security.ps1"),
-        ("System", project_root / "scripts" / "exporters" / "export_windows_system.ps1"),
-    ]
+    exporters = [(name, project_root / path) for name, path in EXPORTER_SCRIPTS]
     
     # Ensure output directory exists (in the data folder; the scripts are
     # given the full path because their default is relative to the cwd)
@@ -483,13 +665,23 @@ if __name__ == "__main__":
     # keys and provider settings saved in the app override .env
     # (.env here, then the user folder's .env; see core.environment)
     from soc_copilot.core.environment import load_environment
+    from soc_copilot.core.paths import data_root
+
+    # Build check: python scripts/build_exe.py runs the exe with this flag
+    if len(sys.argv) >= 3 and sys.argv[1] == "--self-test":
+        redirect_output_when_windowed(None, Path(sys.argv[2]).with_suffix(".log"))
+        load_environment(project_root / ".env")
+        sys.exit(run_self_test(project_root, Path(sys.argv[2])))
+
+    # The executable has no console: keep the launcher's messages in a log
+    redirect_output_when_windowed(data_root())
     load_environment(project_root / ".env")
 
-    # Auto-request admin if not elevated — needed for Windows Event Log access
-    if sys.platform == "win32" and not is_admin():
+    # Windows Event Logs need admin rights: ask only when system-log
+    # ingestion is on (Settings toggle, takes effect after a restart)
+    if should_request_elevation(project_root, data_root()):
         print("SOC Copilot needs administrator rights to read Windows Event Logs.")
-        print("Requesting elevation...")
         request_admin_elevation()
-        # If we reach here, elevation was declined — continue without system log access
+        # Still here: elevation was declined — continue without system logs
         print("Continuing without system log access (file-based analysis still works).\n")
     main()
