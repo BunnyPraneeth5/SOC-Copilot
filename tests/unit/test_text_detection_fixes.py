@@ -63,7 +63,7 @@ def _windows(event_id: int, hour: int, message: str) -> str:
 # --- fix 1: normal Windows activity ----------------------------------------
 
 @pytest.mark.parametrize("event_id,message", [
-    (5379, "Credential Manager credentials were read. Subject: Account Name: karup"),
+    (5379, "Credential Manager credentials were read. Subject: Account Name: alice"),
     (4798, "A user's local group membership was enumerated. Process Name: C:\\Windows\\explorer.exe"),
     (4672, "Special privileges assigned to new logon. Account Name: SYSTEM"),
     (19, "Installation Successful: Windows successfully installed the following update"),
