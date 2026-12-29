@@ -22,6 +22,7 @@ Summary of the work since 0.2.0. Details, measurements and the reasons behind ea
 - The system-log exporter scripts are bundled, so the exe can analyse live Windows logs.
 - Administrator rights are requested only when system-log analysis is on; declining the prompt no longer closes the app.
 - System-log analysis is off by default, so a first start shows no administrator prompt. **Run as Admin** in the banner now restarts the app elevated; the banner shows only when system logs are on.
+- Switching system logs on in the exe's Settings saved a file without the log paths, so live analysis started but read nothing; fixed, and already saved files are completed with the defaults.
 
 ### Desktop app
 - Central theme (dark/light, colour-blind-safe severities, reduce motion), Feather icons, shared components.

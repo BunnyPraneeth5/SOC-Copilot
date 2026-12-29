@@ -19,8 +19,8 @@ class ConfigManager:
     def __init__(self, project_root: Optional[Path] = None,
                  data_dir: Optional[Path] = None):
         if project_root is None:
-            # Navigate from phase4/config to project root
-            project_root = Path(__file__).parent.parent.parent.parent.parent
+            from soc_copilot.core.paths import program_root
+            project_root = program_root()
         self.project_root = Path(project_root)
         relative = Path("config") / "ingestion" / "system_logs.yaml"
         # The bundled default, and the user's copy in the data folder (the

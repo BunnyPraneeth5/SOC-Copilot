@@ -82,6 +82,37 @@ class TestSystemLogSetting:
         ConfigManager(program, data).set_system_logs_enabled(False)
         assert launch_ui.system_log_ingestion_enabled(program, data) is False
 
+    def test_switching_on_in_the_executable_keeps_the_log_files(self, tmp_path, monkeypatch):
+        """The bundle has no src folder, so Settings looked for the default
+        one folder too high and saved only "enabled: true": live analysis
+        then started with no log files to read."""
+        from soc_copilot.phase4.config import ConfigManager
+        from soc_copilot.phase4.ingestion.system_logs import SystemLogConfig
+        bundle = tmp_path / "app" / "_internal"
+        cfg = bundle / "config" / "ingestion"
+        cfg.mkdir(parents=True)
+        shipped = (ROOT / "config/ingestion/system_logs.yaml").read_text(encoding="utf-8")
+        (cfg / "system_logs.yaml").write_text(shipped, encoding="utf-8")
+        monkeypatch.setattr(sys, "frozen", True, raising=False)
+        monkeypatch.setattr(sys, "_MEIPASS", str(bundle), raising=False)
+
+        manager = ConfigManager(data_dir=tmp_path / "data")
+        assert manager.project_root == bundle
+        assert manager.set_system_logs_enabled(True)
+        saved = yaml.safe_load(manager.ingestion_config_path.read_text(encoding="utf-8"))
+        assert saved == {**yaml.safe_load(shipped), "enabled": True}
+        assert set(SystemLogConfig(str(manager.effective_config_path)).file_paths) == {
+            "windows_security", "windows_system"}
+
+    def test_incomplete_saved_file_gets_the_defaults(self, tmp_path):
+        """Such a file may already be on a user's disk."""
+        from soc_copilot.phase4.ingestion.system_logs import SystemLogConfig
+        path = tmp_path / "system_logs.yaml"
+        path.write_text("enabled: true\n", encoding="utf-8")
+        config = SystemLogConfig(str(path))
+        assert config.enabled is True
+        assert set(config.file_paths) == {"windows_security", "windows_system"}
+
     def test_without_data_dir_it_is_one_file(self, tmp_path):
         from soc_copilot.phase4.config import ConfigManager
         program = self._program(tmp_path, False)

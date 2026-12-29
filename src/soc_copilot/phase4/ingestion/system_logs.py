@@ -29,8 +29,10 @@ class SystemLogConfig:
             return self._default_config()
         
         try:
-            with open(self.config_path) as f:
-                return yaml.safe_load(f) or self._default_config()
+            # Defaults fill missing keys: a file with only "enabled: true"
+            # used to start the analysis with no log files to read
+            with open(self.config_path, encoding="utf-8") as f:
+                return {**self._default_config(), **(yaml.safe_load(f) or {})}
         except Exception:
             return self._default_config()
     

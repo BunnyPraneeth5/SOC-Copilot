@@ -37,6 +37,16 @@ def _source_checkout() -> Path | None:
     return repo if (repo / "pyproject.toml").is_file() and (repo / "src").is_dir() else None
 
 
+def program_root() -> Path:
+    """Folder of the read-only files shipped with the app (config, models,
+    exporter scripts): the unpacked bundle for the executable, else the
+    project folder. The bundle has no ``src`` folder, so counting parent
+    folders from a module gives the wrong place there."""
+    if is_frozen():
+        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+    return Path(__file__).resolve().parents[3]
+
+
 def data_root(create: bool = True) -> Path:
     """Folder for everything the app writes (see the module docstring)."""
     override = os.environ.get(DATA_DIR_ENV, "").strip()

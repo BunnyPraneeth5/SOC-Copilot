@@ -446,9 +446,15 @@ def run_self_test(project_root: Path, report_path: Path) -> int:
             raise FileNotFoundError(", ".join(missing))
 
     def config():
+        from soc_copilot.phase4.config import ConfigManager
+
         path = system_log_config_path(project_root)
         if not Path(path).is_file():
             raise FileNotFoundError(path)
+        # The Settings page finds the same file by itself (ConfigManager())
+        settings_path = ConfigManager().effective_config_path
+        if settings_path.resolve() != Path(path).resolve():
+            raise RuntimeError(f"Settings reads {settings_path}, the launcher {path}")
         return path
 
     models_dir = bundled_models_dir(project_root)

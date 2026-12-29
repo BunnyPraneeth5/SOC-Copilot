@@ -496,6 +496,7 @@ Embed an animated, real-time pipeline graph in the dashboard so analysts can see
   - All Logs listed the lines behind text and rule alerts as Benign: each alert is now tied to its lines. Failed logins stored in an earlier batch, before their alert was raised, stay Benign.
   - System logs were on in the bundled config, so the first start asked for admin rights: now off by default.
   - The banner's "Run as Admin" was only text: it now restarts the app elevated (`core/elevation.py`).
+  - Switching system logs on in the exe saved only `enabled: true` (Settings looked for the bundled default one folder too high), so live analysis read no files: modules now use `core.paths.program_root()`, missing keys get defaults, and the self-test compares the two paths.
 - **Left:** the exe and installer are unsigned (SmartScreen warning; blocked outright on PCs with Smart App Control on). Signing needs a code-signing certificate or a signing service. The CLI's other databases still use the folder it is run from.
 
 #### Backlog
